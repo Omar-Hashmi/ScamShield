@@ -1,0 +1,262 @@
+"""Evidence based, deliberately conservative scam assessments."""
+from __future__ import annotations
+
+import math
+import re
+from difflib import SequenceMatcher
+from urllib.parse import urlparse
+
+from app.preprocessing import PREPROCESS_VERSION, preprocess_text
+from spam_classifier import classify_message
+
+BRANDS = {
+    "paypal": ("paypal.com",), "microsoft": ("microsoft.com",), "google": ("google.com",),
+    "apple": ("apple.com",), "amazon": ("amazon.com", "amazon.co.uk"),
+    "facebook": ("facebook.com",), "instagram": ("instagram.com",),
+    "whatsapp": ("whatsapp.com",), "netflix": ("netflix.com",),
+    "bankalfalah": ("bankalfalah.com",), "hbl": ("hbl.com",),
+    "meezan": ("meezanbank.com",), "jazzcash": ("jazzcash.com.pk",),
+    "easypaisa": ("easypaisa.com.pk",), "daraz": ("daraz.pk",),
+}
+SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "is.gd", "ow.ly", "rb.gy", "cutt.ly", "rebrand.ly"}
+SUSPICIOUS_TLDS = {"zip", "mov", "click", "top", "work", "support", "country", "gq", "tk", "ml", "cf"}
+
+PATTERNS = {
+    "sensitive_data_request": re.compile(r"\b(?:send|share|reply with|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal|what is your|please provide)\b.{0,70}\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b|\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b.{0,70}\b(?:send|share|reply|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal)\b|(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ).{0,50}(?:بھیجیں|بتائیں|شیئر|درج کریں|فراہم)|(?:بھیجیں|بتائیں|شیئر کریں|درج کریں|فراہم کریں).{0,50}(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ)|\b(?:apna (?:naam|address|number|cnic|password)|date of birth)\b.{0,40}\b(?:bhejein|batayein|share karein|send karein)\b", re.I),
+    "credential_request": re.compile(r"\b(send|share|reply with|provide|enter|confirm|verify|update|reset|tell (?:me|us)|read out)\b.{0,50}\b(otp|one[- ]time (?:password|code)|message code|verification code|confirmation code|sms code|pin|password|passcode|cvv|security code|login details|account details|cnic|national id)\b|\b(otp|one[- ]time (?:password|code)|message code|verification code|confirmation code|sms code|pin|password|passcode|cvv|security code)\b.{0,50}\b(send|share|reply|provide|enter|confirm|verify|update|tell (?:me|us)|read out)\b|(?:او\s*ٹی\s*پی|پن|پاس ورڈ|شناختی کارڈ).{0,45}(?:بھیجیں|بتائیں|شیئر|درج کریں|فراہم)|(?:بھیجیں|بتائیں|شیئر کریں|درج کریں|فراہم کریں).{0,45}(?:او\s*ٹی\s*پی|پن|پاس ورڈ|شناختی کارڈ)|\b(?:bhejein|bhejain|batayein|share karein|send karein)\b.{0,45}\b(?:otp|pin|password|cnic)\b|\b(?:otp|pin|password|cnic)\b.{0,45}\b(?:bhejein|bhejain|batayein|share karein|send karein)\b", re.I),
+    "payment_request": re.compile(r"\b(pay|transfer|wire|deposit|send)\b.{0,45}\b(fee|tax|customs|delivery|fine|deposit|gift card|crypto|bitcoin|wallet|account)\b|\b(gift card|crypto|bitcoin|wallet address)\b|(?:رقم|فیس|ٹیکس|انعام).{0,35}(?:بھیجیں|ادا کریں|جمع|منتقل)|\b(?:fee|tax|raqm|paise)\b.{0,30}\b(?:bhejein|jama karein|ada karein)\b", re.I),
+    "employment_fee_request": re.compile(r"\b(?:job|employment|hired|hiring|recruit(?:ment|ing)?|work[- ]from[- ]home|remote work)\b.{0,100}\b(?:registration|processing|training|application|placement|security|equipment|onboarding)?\s*(?:fee|deposit)\b|\b(?:pay|send|transfer|deposit)\b.{0,45}\b(?:registration|recruitment|training|application|placement|security|equipment|onboarding)\s+(?:fee|deposit)\b.{0,70}\b(?:job|employment|hired|hiring|work|recruit)\b", re.I),
+    "authority_impersonation": re.compile(r"\b(bank|police|court|tax|customs|government|support team|security team|delivery company|microsoft|paypal|hbl|easypaisa|jazzcash)\b|بینک|پولیس|عدالت|حکومت|کسٹمز|\b(?:bank|police|hukoomat|idara)\b", re.I),
+    "threat_or_urgency": re.compile(r"\b(within (?:\d+|\w+) (?:minutes?|hours?|days?)|immediately|urgent|final warning|suspended|will be closed|account will close|legal action|arrest warrant|expire[sd]? today)\b|فوری|فوراً|اکاؤنٹ بند|معطل|آج ہی|آخری موقع|\b(?:foran|abhi|aaj hi|band ho jayega)\b", re.I),
+    "prize_lure": re.compile(r"\b(you (?:have )?won|winner|lottery|prize money|claim your (?:prize|reward)|free gift|cash reward)\b|انعام|لاٹری|جیت گئے|مبارک ہو|\b(?:inaam|lottery|inaam jeeta)\b", re.I),
+    "secrecy_or_bypass": re.compile(r"\b(do not tell|keep this (?:secret|confidential)|bypass|ignore (?:the )?(?:warning|security)|install (?:this )?app)\b", re.I),
+    "anti_scam_context": re.compile(r"\b(this (?:is|looks like) a scam|scam warning|do not (?:click|reply|pay|share)|don't (?:click|reply|pay|share)|never share your (?:otp|password|pin)|report (?:this|the message)|how to spot a scam|fraud awareness)\b|فراڈ|دھوکہ دہی|شیئر نہ کریں|لنک نہ کھولیں|\b(?:scam|fraud) ki nishani|\b(?:share na karein|link na kholein)\b", re.I),
+}
+
+
+def _sigmoid(value: float) -> float:
+    if value >= 0:
+        z = math.exp(-min(value, 30))
+        return 1 / (1 + z)
+    z = math.exp(max(value, -30))
+    return z / (1 + z)
+
+
+def _logit(probability: float) -> float:
+    p = min(0.999, max(0.001, probability))
+    return math.log(p / (1 - p))
+
+
+def _result(probability: float | None, reasons: list[str], *, evidence: int = 0,
+            language: str | None = None, confidence_cap: float = 0.85,
+            signals: dict | None = None) -> dict:
+    if probability is None:
+        return {"verdict": "unknown", "risk_score": None, "confidence": 0.0,
+                "language": language, "reasons": reasons,
+                "signals": {"evidence_count": evidence, **(signals or {})}}
+    risk = round(min(0.99, max(0.01, probability)), 4)
+    verdict = "scam" if risk >= 0.78 else "suspicious" if risk >= 0.38 else "safe"
+    # Confidence describes the amount and quality of evidence, separately from scam probability.
+    confidence = min(confidence_cap, 0.18 + 0.13 * min(evidence, 4))
+    return {"verdict": verdict, "risk_score": round(risk * 100), "confidence": round(confidence, 2),
+            "language": language, "reasons": reasons or ["No strong scam indicators were found in the submitted content."],
+            "signals": {"evidence_count": evidence, **(signals or {})}}
+
+
+def analyze_url(url: str, metadata: dict | None = None) -> dict:
+    meta = metadata or {}
+    parsed = urlparse(url if "://" in url else f"https://{url}")
+    host = (parsed.hostname or "").lower().strip(".")
+    labels = host.split(".")
+    reasons: list[str] = []
+    features: dict[str, bool] = {}
+    points = 0.0
+
+    def flag(name: str, condition: bool, weight: float, explanation: str) -> None:
+        nonlocal points
+        if condition:
+            features[name] = True
+            points += weight
+            reasons.append(explanation)
+
+    flag("url_credentials", bool(meta.get("has_credentials") or parsed.username or parsed.password), 2.3,
+         "The address contains user information before the host, a common way to disguise the real destination.")
+    flag("ip_host", bool(meta.get("is_ip_host")) or bool(re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", host)), 1.8,
+         "The link uses a raw IP address instead of a recognizable domain.")
+    flag("punycode", bool(meta.get("is_punycode")) or "xn--" in host, 1.5,
+         "The domain uses internationalized Punycode; verify it carefully for lookalike characters.")
+    flag("shortener", host in SHORTENERS, 0.7,
+         "The link is shortened, so its final destination is hidden from this check.")
+    flag("suspicious_tld", bool(labels and labels[-1] in SUSPICIOUS_TLDS), 0.55,
+         "The domain ends in a TLD frequently abused in unsolicited links; this alone is not proof of fraud.")
+    flag("credential_path", bool(re.search(r"login|signin|verify|secure|password|wallet|recover|confirm", parsed.path, re.I)), 0.5,
+         "The URL path refers to sign-in, verification, or account recovery.")
+    flag("excessive_subdomains", len(labels) >= 5, 0.65,
+         "The hostname has an unusually deep subdomain chain that can obscure its registered domain.")
+
+    for brand, official_domains in BRANDS.items():
+        if brand in host and not any(host == domain or host.endswith("." + domain) for domain in official_domains):
+            features["brand_domain_mismatch"] = True
+            points += 1.8
+            reasons.append(f"The hostname mentions {brand.title()} but is not one of its known official domains.")
+            break
+        if len(brand) >= 5 and any(SequenceMatcher(None, label, brand).ratio() >= 0.84 and label != brand for label in labels[:-1]):
+            features["brand_lookalike"] = True
+            points += 1.5
+            reasons.append(f"A hostname label resembles the {brand.title()} name but is spelled differently.")
+            break
+
+    if features.get("brand_domain_mismatch") and features.get("credential_path"):
+        points += 1.4
+    if features.get("url_credentials") and features.get("brand_domain_mismatch"):
+        points += 1.2
+
+    if not reasons:
+        reasons.append("No obvious URL structure warning was found. This check does not query live threat-intelligence or domain reputation sources.")
+    else:
+        reasons.append("This is a structural link check only; the destination was not opened and live reputation was not queried.")
+    # Smooth evidence into a risk estimate. Reputation is unavailable, so confidence is intentionally capped.
+    return _result(_sigmoid(-2.35 + points), reasons, evidence=len(features), confidence_cap=0.62,
+                   signals={"method": "url_structure", "features": features, "live_reputation_checked": False,
+                            "hostname": host})
+
+
+def analyze_text(text: str, *, channel: str = "message", confidence_cap: float = 0.82,
+                 extra_evidence: int = 0, extra_reasons: list[str] | None = None,
+                 model_allowed: bool = True) -> dict:
+    source = "ocr" if channel == "screenshot" else "text"
+    prepared = preprocess_text(text, source=source, redact_sensitive=False, max_chars=20_000)
+    clean = prepared["clean_text"] or text
+    language = prepared["language"]["code"]
+    tokens = prepared["tokens"]
+    if len(tokens) < 3 and not any(PATTERNS[k].search(clean) for k in
+                                   ("credential_request", "payment_request", "prize_lure", "threat_or_urgency")):
+        return _result(None, ["There is too little message context to assess scam risk. Include the full message and sender details."],
+                       language=language, signals={"method": "text", "channel": channel, "preprocessing": PREPROCESS_VERSION})
+
+    reasons: list[str] = []
+    # Run detectors against submitted text as well as normalized text: normalization can
+    # deliberately protect sensitive entities or rewrite spellings before classification.
+    features = {name: bool(pattern.search(clean) or pattern.search(text)) for name, pattern in PATTERNS.items()}
+    if features["anti_scam_context"]:
+        # Educational or protective text often quotes scam phrases; suppress these indicators.
+        for name in ("sensitive_data_request", "credential_request", "payment_request", "threat_or_urgency", "prize_lure"):
+            features[name] = False
+        reasons.append("The text appears to warn about scams or advise against sharing/clicking, so quoted scam language was discounted.")
+
+    weights = {
+        "sensitive_data_request": 4.2,
+        "credential_request": 2.15, "payment_request": 1.15, "employment_fee_request": 2.7,
+        "authority_impersonation": 0.45, "threat_or_urgency": 0.7,
+        "prize_lure": 0.8, "secrecy_or_bypass": 1.2,
+    }
+    rule_log_odds = sum(weights.get(name, 0) for name, active in features.items() if active)
+    evidence = sum(bool(features.get(name)) for name in weights)
+    if features["sensitive_data_request"]:
+        # This broader signal subsumes the narrower OTP/password request check.
+        features["credential_request"] = False
+    explanations = {
+        "sensitive_data_request": "It asks for sensitive personal, identity, contact, or financial information; direct collection requests are treated as high risk.",
+        "credential_request": "It asks the recipient to provide a password, one-time code, payment code, or identity detail.",
+        "payment_request": "It asks for money or a transfer using a tactic commonly found in payment scams.",
+        "employment_fee_request": "It asks for an upfront fee or deposit to get a job; legitimate employers generally do not charge applicants to secure employment.",
+        "authority_impersonation": "It invokes a bank, government body, or support team; verify the sender independently.",
+        "threat_or_urgency": "It uses a deadline or threat to pressure a quick decision.",
+        "prize_lure": "It promises a prize or reward that may be used to prompt payment or disclosure.",
+        "secrecy_or_bypass": "It encourages secrecy or bypassing a security warning.",
+    }
+    for name, active in features.items():
+        if active and name != "anti_scam_context":
+            reasons.append(explanations.get(name, name.replace("_", " ").capitalize() + " pattern detected."))
+
+    # Apply the SMS corpus only when there is enough English message evidence. It is not an email,
+    # phone-reputation, URL-reputation, or multilingual scam dataset.
+    email_headers = re.search(r"(?im)^\s*(from|reply-to|return-path|subject):", text)
+    model = classify_message(clean) if model_allowed and channel == "message" and not email_headers else {"applicable": False}
+    model_log_odds = 0.0
+    if model.get("applicable"):
+        coverage = model.get("vocabulary_coverage", 0.0)
+        reliability = min(0.55, 0.55 * min(coverage * 1.5, 1.0))
+        model_log_odds = _logit(model["spam_probability"]) * reliability
+        evidence += 1
+        reasons.append("A supervised Naive Bayes model trained on labeled English SMS examples contributed to the estimate.")
+    elif channel == "message":
+        reasons.append("The bundled training data is English SMS; it was not used as a classifier for this language or message format.")
+
+    extracted_urls = prepared["entities"]["urls"]
+    url_results = [analyze_url(item["normalized"]) for item in extracted_urls[:5]]
+    if url_results:
+        strongest_url = max(url_results, key=lambda result: result["risk_score"] or 0)
+        url_risk = (strongest_url["risk_score"] or 50) / 100
+        # A URL is one piece of evidence; it cannot dominate a message by itself.
+        rule_log_odds += max(-0.4, min(1.1, _logit(url_risk) * 0.35))
+        evidence += max((len(r["signals"]["features"]) > 0 for r in url_results), default=False)
+        if strongest_url["signals"]["features"]:
+            reasons.append("The message contains a link with structural warning signs.")
+        else:
+            reasons.append("A link was detected; its live reputation was not checked.")
+
+    if features["anti_scam_context"]:
+        rule_log_odds -= 2.0
+        model_log_odds *= 0.15
+    probability = _sigmoid(model_log_odds + rule_log_odds - 1.55)
+    if features["sensitive_data_request"]:
+        # Per the product rule, a direct request to disclose sensitive data is a scam verdict;
+        # the unrelated SMS model must not dilute that explicit behavior.
+        probability = max(probability, 0.90)
+    elif features["employment_fee_request"]:
+        probability = max(probability, 0.85)
+    elif features["payment_request"] or features["threat_or_urgency"]:
+        # A low-risk SMS-model match must not erase a direct payment or pressure signal.
+        probability = max(probability, 0.40)
+
+    if email_headers:
+        evidence += 1
+        reasons.append("Email headers were detected in the pasted content; sender authentication and mailbox reputation were not checked.")
+        sender = re.search(r"(?im)^\s*from:.*?@([^\s>]+)", text)
+        reply = re.search(r"(?im)^\s*reply-to:.*?@([^\s>]+)", text)
+        if sender and reply and sender.group(1).strip(".>").lower() != reply.group(1).strip(".>").lower():
+            probability = _sigmoid(_logit(probability) + 0.9)
+            reasons.append("The From and Reply-To domains differ; verify the sender through a separate trusted channel.")
+    if not reasons:
+        reasons.append("No strong scam indicators were found in the submitted content.")
+    if extra_reasons:
+        reasons.extend(extra_reasons)
+    evidence += extra_evidence
+    signals = {
+        "method": "text_evidence_and_sms_model" if model.get("applicable") else "text_evidence",
+        "channel": channel,
+        "features": features,
+        "model_applicable": bool(model.get("applicable")),
+        "model_probability": model.get("spam_probability"),
+        "preprocessing_version": PREPROCESS_VERSION,
+        "url_checks": [r["signals"] for r in url_results],
+    }
+    return _result(probability, reasons, evidence=evidence, language=language,
+                   confidence_cap=confidence_cap, signals=signals)
+
+
+def analyze_phone(phone: str, context: str, metadata: dict | None = None) -> dict:
+    details = metadata or {}
+    if not context.strip():
+        return _result(None, ["A phone number by itself does not reveal whether its owner is a scammer. Add what the caller said or asked you to do; no caller-reputation lookup is configured."],
+                       signals={"method": "phone_context_required", "country": details.get("country"),
+                                "kind": details.get("kind"), "number_reputation_checked": False})
+    result = analyze_text(context, channel="call_context", confidence_cap=0.62, model_allowed=False)
+    result["signals"].update({"method": "phone_and_call_context", "country": details.get("country"),
+                              "kind": details.get("kind"), "number_reputation_checked": False})
+    result["reasons"].append("The number itself was not reputation-checked; this assessment uses only your description of the call.")
+    return result
+
+
+def analyze_screenshot_text(text: str, ocr_confidence: float) -> dict:
+    if not text.strip():
+        return _result(None, ["No readable message text was found in the screenshot. Try a clearer image or paste the message."],
+                       signals={"method": "screenshot_ocr", "ocr_confidence": round(ocr_confidence, 2)})
+    result = analyze_text(text, channel="screenshot", confidence_cap=0.58, model_allowed=False)
+    if result["risk_score"] is not None:
+        result["confidence"] = round(min(result["confidence"], max(0.12, ocr_confidence * 0.62)), 2)
+    result["signals"].update({"method": "screenshot_ocr", "ocr_confidence": round(ocr_confidence, 2),
+                              "ocr_text_retained": False})
+    result["reasons"].append("Screenshot OCR can misread text; confirm important details against the original message.")
+    return result

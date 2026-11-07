@@ -48,4 +48,6 @@ export const api = {
   me: () => request('/auth/me'),
   createScan: (payload) => request('/scans', { method: 'POST', body: payload }),
   listScans: () => request('/scans'),
+  preprocess: (payload) => request('/preprocess', { method: 'POST', body: payload }),
+  preprocessStatus: () => request('/preprocess/status'),
 };

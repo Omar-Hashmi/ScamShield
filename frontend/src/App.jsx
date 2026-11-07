@@ -6,12 +6,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import NewScan from './pages/NewScan.jsx';
 import OAuthCallback from './pages/OAuthCallback.jsx';
 import History from './pages/History.jsx';
-
-function Protected({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return <div className="splash" aria-busy="true">Loading…</div>;
-  return user ? children : <Navigate to="/login" replace />;
-}
+import Preprocess from './pages/Preprocess.jsx';
 
 function GuestOnly({ children }) {
   const { user, loading } = useAuth();
@@ -28,7 +23,8 @@ export default function App() {
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/scan" element={<NewScan />} />
-      <Route path="/history" element={<Protected><History /></Protected>} />
+      <Route path="/preprocess" element={<Preprocess />} />
+      <Route path="/history" element={<History />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

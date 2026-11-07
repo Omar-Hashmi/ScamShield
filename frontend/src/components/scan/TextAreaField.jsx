@@ -12,7 +12,7 @@ export default function TextAreaField({ label, icon, error, max, value, ...rest 
         <span className="control-icon">{icon}</span>
         <div className="control-body">
           <label htmlFor={id}>{label}</label>
-          <textarea id={id} value={value} aria-invalid={Boolean(error)} aria-describedby={error ? errId : undefined} {...rest} />
+          <textarea id={id} value={value} maxLength={max} aria-invalid={Boolean(error)} aria-describedby={error ? errId : undefined} {...rest} />
         </div>
       </div>
       <div className="field-foot">

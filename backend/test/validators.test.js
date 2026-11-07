@@ -45,6 +45,7 @@ test('phone validation', () => {
   assert.equal(p.payload.country, 'PK');
   assert.equal(validatePhone('+1 (415) 555-2671').payload.country, 'US');
   assert.equal(validatePhone('8484').payload.kind, 'short_code');
+  assert.equal(validatePhone('0300 1234567', 'Caller asked for an OTP').payload.context, 'Caller asked for an OTP');
   assert.ok(!p.label.includes('123456'));
   for (const bad of ['', 'abc', '12', '+999', '1234567890123456789012345678901234']) rejects(() => validatePhone(bad), 'phone');
 });

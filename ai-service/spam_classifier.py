@@ -38,17 +38,19 @@ def _model():
 
 
 def classify_message(message: str) -> dict:
-    """Return a spam probability; this old English SMS corpus is not multilingual."""
+    """Return an English SMS model estimate and vocabulary coverage, or mark it inapplicable."""
     words = TOKEN_RE.findall(message.lower())
     letters = [char for char in message if char.isalpha()]
     latin_ratio = sum("a" <= char.lower() <= "z" for char in letters) / max(len(letters), 1)
-    if len(words) < 4 or latin_ratio < 0.7:
-        return {"applicable": False, "spam_probability": 0.0}
+    if len(words) < 4 or len(words) > 80 or len(message) > 600 or latin_ratio < 0.7:
+        return {"applicable": False, "spam_probability": None, "vocabulary_coverage": 0.0}
 
     vocabulary, counts, denominators, priors = _model()
     features = Counter(term for term in _tokens(message) if term in vocabulary)
-    if not features:
-        return {"applicable": True, "spam_probability": 0.0}
+    known_unigrams = sum(word in vocabulary for word in words)
+    coverage = known_unigrams / max(len(words), 1)
+    if not features or coverage < 0.08:
+        return {"applicable": False, "spam_probability": None, "vocabulary_coverage": round(coverage, 4)}
 
     log_scores = {}
     for label in ("ham", "spam"):
@@ -68,4 +70,5 @@ def classify_message(message: str) -> dict:
     return {
         "applicable": True,
         "spam_probability": round(spam_weight / (spam_weight + ham_weight), 4),
+        "vocabulary_coverage": round(coverage, 4),
     }

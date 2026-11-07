@@ -108,8 +108,9 @@ function validateUrl(raw) {
 }
 
 // ---------------------------------------------------------------- phone
-function validatePhone(raw) {
+function validatePhone(raw, rawContext = '') {
   const input = String(raw ?? '').trim();
+  const context = String(rawContext ?? '').normalize('NFC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, 4000);
   if (!input) fail('phone', 'Please enter the phone number.');
   if (input.length > 32 || !/^[+\d\s().-]+$/.test(input)) fail('phone', 'Use digits only, with an optional + and country code.');
   const digits = input.replace(/\D/g, '');
@@ -118,7 +119,7 @@ function validatePhone(raw) {
   if (!input.startsWith('+') && digits.length >= 3 && digits.length <= 6) {
     return {
       inputType: 'phone',
-      payload: { phone: digits, kind: 'short_code', e164: null, country: null, is_valid: null },
+      payload: { phone: digits, kind: 'short_code', e164: null, country: null, is_valid: null, context },
       label: digits,
       length: digits.length,
       hashSource: digits,
@@ -140,6 +141,7 @@ function validatePhone(raw) {
       e164: parsed.number,
       country: parsed.country || null,
       is_valid: parsed.isValid(),
+      context,
     },
     label: `+${parsed.countryCallingCode} ${'•'.repeat(Math.max(national.length - 2, 0))}${national.slice(-2)}`,
     length: parsed.number.length,
@@ -177,7 +179,7 @@ async function buildSubmission(body = {}, file) {
   let s;
   if (inputType === 'text') s = validateText(value);
   else if (inputType === 'url') s = validateUrl(value);
-  else if (inputType === 'phone') s = validatePhone(value);
+  else if (inputType === 'phone') s = validatePhone(value, body.context);
   else s = await validateImage(file);
 
   s.hash = s.hash || hashString(`${s.inputType}:${s.hashSource}`);

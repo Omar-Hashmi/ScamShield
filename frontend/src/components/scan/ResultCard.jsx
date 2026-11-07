@@ -6,7 +6,7 @@ const VERDICTS = {
   safe: { label: 'Looks safe', tone: 'ok', note: 'No obvious scam signals were found. Stay careful with anything that asks for money or personal details.' },
   suspicious: { label: 'Suspicious', tone: 'warn', note: 'Some warning signs were found. Do not share personal details or click links until you have verified it.' },
   scam: { label: 'Likely a scam', tone: 'bad', note: 'This shows strong signs of fraud. Do not reply, pay, or share any codes or personal details.' },
-  unknown: { label: 'Inconclusive', tone: 'muted', note: 'We could not reach a clear verdict. Treat it with caution.' },
+  unknown: { label: 'Inconclusive', tone: 'muted', note: 'There is not enough evidence to estimate scam risk. Verify through an independent trusted source.' },
 };
 
 const TYPE_LABEL = { text: 'Message', url: 'Link', image: 'Screenshot', phone: 'Phone number' };
@@ -37,11 +37,15 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
 
       {result.riskScore !== null && (
         <div className="risk">
-          <div className="risk-head"><span>Risk score</span><strong>{result.riskScore}<small>/100</small></strong></div>
+          <div className="risk-head"><span>Estimated scam risk</span><strong>{result.riskScore}<small>/100</small></strong></div>
           <div className="risk-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.riskScore} aria-label="Risk score">
             <span className={`risk-fill tone-${v.tone}`} style={{ width: `${result.riskScore}%` }} />
           </div>
         </div>
+      )}
+
+      {result.confidence !== null && result.confidence !== undefined && (
+        <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
       )}
 
       {result.reasons.length > 0 && (

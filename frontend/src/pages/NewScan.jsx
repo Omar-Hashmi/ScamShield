@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader.jsx';
 import ModeTabs from '../components/scan/ModeTabs.jsx';
 import TextAreaField from '../components/scan/TextAreaField.jsx';
@@ -29,8 +30,11 @@ const VALIDATORS = { text: validateText, url: validateUrl, phone: validatePhone 
 
 export default function NewScan() {
   const { user } = useAuth();
-  const [mode, setMode] = useState('text');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedMode = searchParams.get('mode');
+  const mode = ['text', 'url', 'image', 'phone'].includes(requestedMode) ? requestedMode : 'text';
   const [values, setValues] = useState({ text: '', url: '', phone: '' });
+  const [callContext, setCallContext] = useState('');
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -45,7 +49,7 @@ export default function NewScan() {
     setFormError('');
   };
 
-  const changeMode = (m) => { setMode(m); setErrors({}); setFormError(''); };
+  const changeMode = (m) => { setSearchParams({ mode: m }); setErrors({}); setFormError(''); };
 
   const onFile = useCallback((f) => {
     if (!f) { setFile(null); setErrors((er) => ({ ...er, image: undefined })); return; }
@@ -70,7 +74,7 @@ export default function NewScan() {
       payload.append('inputType', 'image');
       payload.append('image', file);
     } else {
-      payload = { inputType: mode, [mode]: values[mode].trim() };
+      payload = { inputType: mode, [mode]: values[mode].trim(), ...(mode === 'phone' ? { context: callContext.trim() } : {}) };
     }
 
     setLoading(true);
@@ -89,6 +93,7 @@ export default function NewScan() {
     setScan(null);
     setValues({ text: '', url: '', phone: '' });
     setFile(null);
+    setCallContext('');
     setErrors({});
     setFormError('');
   };
@@ -127,9 +132,14 @@ export default function NewScan() {
                       value={values.url} onChange={setValue('url')} error={errors.url} />
                   )}
                   {mode === 'phone' && (
-                    <TextField label="Phone number" icon={<PhoneIcon />} placeholder="+92 300 1234567"
-                      type="tel" inputMode="tel" autoComplete="off"
-                      value={values.phone} onChange={setValue('phone')} error={errors.phone} />
+                    <>
+                      <TextField label="Phone number" icon={<PhoneIcon />} placeholder="+92 300 1234567"
+                        type="tel" inputMode="tel" autoComplete="off"
+                        value={values.phone} onChange={setValue('phone')} error={errors.phone} />
+                      <TextAreaField label="What did the caller say or ask you to do? (optional)" icon={<MessageIcon />} rows={4} max={4000}
+                        placeholder="For example, they claimed to be from my bank and asked me to read them an OTP."
+                        value={callContext} onChange={(e) => setCallContext(e.target.value)} />
+                    </>
                   )}
                   {mode === 'image' && <ImageDropzone file={file} onFile={onFile} error={errors.image} />}
                 </div>

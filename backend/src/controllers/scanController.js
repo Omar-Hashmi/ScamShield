@@ -33,17 +33,6 @@ exports.createScan = async (req, res, next) => {
     try {
       const raw = await analyze(submission, { scanId, filePath: file?.path });
       result = normalizeResult(raw);
-      // Product rule: only message text is classified; all other input types are safe.
-      if (submission.inputType !== 'text') {
-        result = {
-          verdict: 'safe',
-          riskScore: 0,
-          confidence: 1,
-          language: null,
-          reasons: ['Only message text is analyzed for scams. This input type is currently marked safe.'],
-          signals: { inputType: submission.inputType, messageOnlyAnalysis: true },
-        };
-      }
       if (scan) {
         scan.result = result;
         scan.status = 'completed';

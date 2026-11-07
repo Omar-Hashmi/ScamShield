@@ -1,0 +1,100 @@
+import unittest
+
+from detectors import analyze_phone, analyze_screenshot_text, analyze_text, analyze_url
+
+
+class DetectorScenarios(unittest.TestCase):
+    def test_sms_scam_and_legitimate_message(self):
+        scam = analyze_text("Your bank account will be suspended today. Send your OTP now to claim the refund. http://bit.ly/claim")
+        legit = analyze_text("Hi Sam, your appointment is confirmed for Tuesday at 3 pm. Reply if you need to reschedule.")
+        self.assertIn(scam["verdict"], {"suspicious", "scam"})
+        self.assertEqual(legit["verdict"], "safe")
+        self.assertGreater(scam["risk_score"], legit["risk_score"])
+        self.assertTrue(scam["reasons"])
+
+    def test_protective_message_is_not_misread_as_a_scam(self):
+        result = analyze_text("Scam warning: do not share your OTP with anyone and do not click unexpected bank links.")
+        self.assertEqual(result["verdict"], "safe")
+
+    def test_any_direct_sensitive_information_request_is_high_risk(self):
+        examples = [
+            "Please send your date of birth and home address to verify your account.",
+            "Reply with your email address and mobile number to unlock the refund.",
+            "Enter your bank account number and card details to receive the transfer.",
+            "Tell me your passport number and national ID so I can confirm your identity.",
+            "Send your OTP now to prevent the account from being closed.",
+            "We sent you a message code so please tell us the code so we can transfer the money to your account.",
+        ]
+        for text in examples:
+            with self.subTest(text=text):
+                result = analyze_text(text)
+                self.assertEqual(result["verdict"], "scam")
+                self.assertGreaterEqual(result["risk_score"], 90)
+                self.assertTrue(result["signals"]["features"]["sensitive_data_request"])
+
+    def test_upfront_job_fee_is_high_risk_despite_sms_model(self):
+        result = analyze_text("You're hired! Pay a registration fee now to secure your remote job.")
+        self.assertEqual(result["verdict"], "scam")
+        self.assertGreaterEqual(result["risk_score"], 85)
+        self.assertTrue(result["signals"]["features"]["employment_fee_request"])
+
+    def test_payment_and_pressure_signals_are_not_scored_safe(self):
+        examples = [
+            "Your parcel is on hold. Pay the delivery fee today to receive it.",
+            "Final warning: your account will be suspended today. Verify it immediately at example.test.",
+        ]
+        for text in examples:
+            with self.subTest(text=text):
+                result = analyze_text(text)
+                self.assertNotEqual(result["verdict"], "safe")
+
+    def test_urdu_and_roman_urdu_scam_indicators(self):
+        urdu = analyze_text("آپ کا بینک اکاؤنٹ آج ہی بند ہو جائے گا، اپنا او ٹی پی بھیجیں تاکہ آپ کا انعام مل سکے۔")
+        roman = analyze_text("Aapka account band ho jayega, foran OTP bhejein aur fee jama karein.")
+        warning = analyze_text("فراڈ سے بچیں، اپنا او ٹی پی کسی کے ساتھ شیئر نہ کریں۔")
+        self.assertNotEqual(urdu["verdict"], "safe")
+        self.assertNotEqual(roman["verdict"], "safe")
+        self.assertEqual(warning["verdict"], "safe")
+
+    def test_email_sender_mismatch_is_explained(self):
+        result = analyze_text("From: Billing <billing@known.example>\nReply-To: help@random.example\nSubject: Verify your account\nPay the fee now.")
+        legitimate = analyze_text("From: Alex <alex@work.example>\nSubject: Meeting notes\nHere are the notes from our project meeting. No action is needed.")
+        self.assertNotEqual(result["verdict"], "safe")
+        self.assertEqual(legitimate["verdict"], "safe")
+        self.assertTrue(any("Reply-To" in reason for reason in result["reasons"]))
+        self.assertFalse(result["signals"]["model_applicable"])
+
+    def test_url_scoring_distinguishes_normal_and_impersonation_links(self):
+        legitimate = analyze_url("https://www.microsoft.com/")
+        suspicious = analyze_url("https://paypal.com@secure-paypal-login.top/verify")
+        self.assertEqual(legitimate["verdict"], "safe")
+        self.assertIn(suspicious["verdict"], {"suspicious", "scam"})
+        self.assertGreater(suspicious["risk_score"], legitimate["risk_score"])
+        self.assertFalse(suspicious["signals"]["live_reputation_checked"])
+
+    def test_phone_requires_call_context_and_uses_it(self):
+        no_context = analyze_phone("+923001234567", "")
+        scam_context = analyze_phone("+923001234567", "Caller claimed to be my bank and threatened to close my account unless I read out my OTP immediately.", {"country": "PK", "kind": "number"})
+        legit_context = analyze_phone("+14155552671", "Caller confirmed my appointment time and did not ask for payment or private information.", {"country": "US", "kind": "number"})
+        self.assertEqual(no_context["verdict"], "unknown")
+        self.assertIsNone(no_context["risk_score"])
+        self.assertGreater(scam_context["risk_score"], legit_context["risk_score"])
+
+    def test_screenshot_assessment_uses_ocr_text_and_its_quality(self):
+        result = analyze_screenshot_text("Your account will be suspended today. Send your OTP immediately.", 0.9)
+        legitimate = analyze_screenshot_text("Your appointment is confirmed for Tuesday at 3 pm. Reply if you need to reschedule.", 0.94)
+        self.assertNotEqual(result["verdict"], "safe")
+        self.assertEqual(legitimate["verdict"], "safe")
+        self.assertLessEqual(result["confidence"], 0.58)
+        unclear = analyze_screenshot_text("", 0.0)
+        self.assertEqual(unclear["verdict"], "unknown")
+        self.assertIsNone(unclear["risk_score"])
+
+    def test_short_or_ambiguous_text_is_inconclusive(self):
+        result = analyze_text("Hi")
+        self.assertEqual(result["verdict"], "unknown")
+        self.assertIsNone(result["risk_score"])
+
+
+if __name__ == "__main__":
+    unittest.main()
