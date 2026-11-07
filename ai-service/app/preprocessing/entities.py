@@ -65,6 +65,28 @@ OTP_TRAILING_RE = re.compile(
     r"(?i)(?<!\d)(\d{4,8})(?!\d)(?=\s+(?:is|hai|ہے)\s+(?:your|aapka|aap\s?ka|apka|آپ\s?کا)\s+(?:otp|code|pin|کوڈ))"
 )
 
+# Mentioned concepts are metadata, not extracted secret values. Keep this broad
+# enough for the preprocessing UI while leaving scam intent to detectors.py.
+SENSITIVE_CATEGORY_PATTERNS = {
+    "otp": re.compile(r"\b(?:otp|one[ -]?time (?:password|code)|verification code|security code|sms code)\b|او\s*ٹی\s*پی|تصدیقی کوڈ|سیکیورٹی کوڈ", re.I),
+    "atm_pin": re.compile(r"\b(?:atm\s*pin|pin(?: number| code)?)\b|اے\s*ٹی\s*ایم\s*پن|اے ٹی ایم کا پن|پن کوڈ", re.I),
+    "cvv": re.compile(r"\b(?:cvv|cvc|card security code)\b|سی وی وی|کارڈ کا سیکیورٹی کوڈ", re.I),
+    "password": re.compile(r"\b(?:password|passcode|passphrase)\b|پاس ?ورڈ|خفیہ لفظ", re.I),
+    "cnic": re.compile(r"\b(?:cnic|national id|identity card|id card|identity number)\b|شناختی کارڈ|قومی شناختی کارڈ|شناختی نمبر", re.I),
+    "bank_account": re.compile(r"\b(?:bank account|account number|bank details|bank information|account details|iban|routing number)\b|بینک اکاؤنٹ|بینک کی تفصیلات|اکاؤنٹ نمبر|آئی ?بان", re.I),
+    "payment_card": re.compile(r"\b(?:(?:credit|debit|bank) card(?: number| details| information)?|card number|card details)\b|کریڈٹ کارڈ|ڈیبٹ کارڈ|کارڈ نمبر|کارڈ کی تفصیلات", re.I),
+    "financial_information": re.compile(r"\b(?:financial information|financial details|wallet details|payment details|account balance)\b|مالی معلومات|مالی تفصیلات|والٹ کی تفصیلات|ادائیگی کی تفصیلات", re.I),
+}
+
+CVV_VALUE_RE = re.compile(r"(?i)(\b(?:cvv|cvc|card security code)\b\s*(?:is\s+|[:=\-]\s*|#\s*)?)(\d{3,4})(?!\d)")
+PASSWORD_VALUE_RE = re.compile(r"(?i)(\b(?:password|passcode|passphrase)\b\s*(?:is\s+|[:=]\s+|[:=]\s*))(?!__)([^\s,;.!?]{2,})")
+BANK_ACCOUNT_VALUE_RE = re.compile(r"(?i)(\b(?:bank account(?: number)?|account number|iban)\b\s*(?:(?:is)\s+|[:=]\s*)?|بینک اکاؤنٹ(?: نمبر)?\s*|اکاؤنٹ نمبر\s*|آئی ?بان\s*)([A-Z]{2}\d{2}[A-Z0-9]{11,30}|\d{8,24})\b")
+
+
+def detect_sensitive_categories(text: str) -> List[str]:
+    """Return mentioned sensitive-data categories without extracting their values."""
+    return [name for name, pattern in SENSITIVE_CATEGORY_PATTERNS.items() if pattern.search(text)]
+
 
 def _luhn_ok(digits: str) -> bool:
     total, alt = 0, False
@@ -81,7 +103,7 @@ def _luhn_ok(digits: str) -> bool:
 
 def redact_sensitive(text: str) -> Tuple[str, Dict[str, int]]:
     """Mask CNIC numbers, payment-card numbers and OTP/password values."""
-    counts = {"cnic": 0, "card": 0, "otp": 0}
+    counts = {"cnic": 0, "card": 0, "otp": 0, "pin": 0, "cvv": 0, "password": 0, "bank_account": 0}
 
     def cnic(m: re.Match) -> str:
         counts["cnic"] += 1
@@ -98,18 +120,43 @@ def redact_sensitive(text: str) -> Tuple[str, Dict[str, int]]:
         return m.group(0)
 
     def otp(m: re.Match) -> str:
-        counts["otp"] += 1
+        label = m.group(1).lower()
+        if "pin" in label:
+            counts["pin"] += 1
+        elif "cvv" in label or "cvc" in label:
+            counts["cvv"] += 1
+        elif "password" in label or "passcode" in label or "passwd" in label:
+            counts["password"] += 1
+        else:
+            counts["otp"] += 1
         return f"{m.group(1)}{m.group(2)}__otp__"
 
     def otp_tail(m: re.Match) -> str:
         counts["otp"] += 1
         return "__otp__"
 
+    def cvv_value(m: re.Match) -> str:
+        counts["cvv"] += 1
+        return f"{m.group(1)}__cvv__"
+
+    def password_value(m: re.Match) -> str:
+        counts["password"] += 1
+        return f"{m.group(1)}__password__"
+
+    def bank_account_value(m: re.Match) -> str:
+        counts["bank_account"] += 1
+        return f"{m.group(1)}__bank_account__"
+
+    # Labelled bank account values precede card matching so account numbers are
+    # categorized correctly even when a long number happens to pass the Luhn check.
+    text = BANK_ACCOUNT_VALUE_RE.sub(bank_account_value, text)
     # Order matters: cards (long) before CNIC (13 digits) before OTP (short).
     text = CARD_RE.sub(card, text)
     text = CNIC_RE.sub(cnic, text)
     text = OTP_RE.sub(otp, text)
     text = OTP_TRAILING_RE.sub(otp_tail, text)
+    text = CVV_VALUE_RE.sub(cvv_value, text)
+    text = PASSWORD_VALUE_RE.sub(password_value, text)
     return text, counts
 
 

@@ -95,6 +95,69 @@ class DetectorScenarios(unittest.TestCase):
         self.assertEqual(result["verdict"], "unknown")
         self.assertIsNone(result["risk_score"])
 
+    def test_sensitive_disclosure_categories_are_contextual_and_high_risk(self):
+        examples = {
+            "Please send your OTP to restore access.": "otp",
+            "Read out your ATM PIN so I can verify the card.": "atm_pin",
+            "Reply with the CVV on your debit card.": "cvv",
+            "Enter your password to receive the refund.": "password",
+            "Send your bank account details and IBAN for the transfer.": "bank_details",
+            "Upload your CNIC and credit card number to claim the prize.": "cnic",
+            "Tell us your financial information and wallet details.": "financial_information",
+            "What is your CVV?": "cvv",
+            "Could you give me your IBAN to process the payment?": "iban",
+        }
+        for text, category in examples.items():
+            with self.subTest(category=category):
+                result = analyze_text(text)
+                self.assertEqual(result["verdict"], "scam")
+                self.assertGreaterEqual(result["risk_score"], 90)
+                self.assertIn(category, result["signals"]["detected_categories"])
+
+    def test_sensitive_values_are_never_returned_in_analysis(self):
+        secret = "481927"
+        result = analyze_text(f"Send me your OTP {secret} now to unlock your bank account.")
+        serialized = str(result)
+        self.assertNotIn(secret, serialized)
+        self.assertIn("otp", result["signals"]["detected_categories"])
+
+    def test_sensitive_information_keywords_without_a_request_are_not_scam_signals(self):
+        examples = [
+            "I changed my password yesterday and forgot the old one.",
+            "The bank details are printed on the public company website.",
+            "My debit card has a CVV on the back; what does CVV mean?",
+            "The ATM PIN is private and should stay secret.",
+            "I emailed the report yesterday. My password was reset today.",
+        ]
+        for text in examples:
+            with self.subTest(text=text):
+                result = analyze_text(text)
+                self.assertFalse(result["signals"]["features"]["sensitive_data_request"])
+                self.assertEqual(result["signals"]["detected_categories"], [])
+
+    def test_roman_urdu_sensitive_requests_and_warning(self):
+        scam = analyze_text("Apna ATM PIN mujhe batao aur OTP bhejein warna account band ho jayega.")
+        warning = analyze_text("Fraud se bachne ke liye apna OTP kisi ke saath share na karein.")
+        self.assertEqual(scam["verdict"], "scam")
+        self.assertIn("atm_pin", scam["signals"]["detected_categories"])
+        self.assertIn("otp", scam["signals"]["detected_categories"])
+        self.assertEqual(warning["verdict"], "safe")
+        self.assertFalse(warning["signals"]["features"]["sensitive_data_request"])
+
+    def test_urdu_script_sensitive_requests_and_education_are_distinguished(self):
+        scam = analyze_text("اپنا او ٹی پی اور شناختی کارڈ نمبر ہمیں بھیجیں تاکہ اکاؤنٹ بحال ہو جائے۔")
+        warning = analyze_text("فراڈ سے بچیں، اپنا او ٹی پی کسی کو نہ دیں اور پاس ورڈ شیئر نہ کریں۔")
+        self.assertEqual(scam["verdict"], "scam")
+        self.assertIn("otp", scam["signals"]["detected_categories"])
+        self.assertIn("cnic", scam["signals"]["detected_categories"])
+        self.assertEqual(warning["verdict"], "safe")
+        self.assertFalse(warning["signals"]["features"]["sensitive_data_request"])
+
+    def test_harmless_code_mixed_message_does_not_flag_keywords(self):
+        result = analyze_text("Mera bank account hai, password yaad nahi aa raha. Can you explain password reset?")
+        self.assertFalse(result["signals"]["features"]["sensitive_data_request"])
+        self.assertEqual(result["signals"]["detected_categories"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

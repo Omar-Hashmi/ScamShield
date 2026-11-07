@@ -12,6 +12,13 @@ const SAMPLES = [
 ];
 
 const LANG_COLOR = { en: 'b-blue', roman_ur: 'b-green', ur: 'b-purple', unknown: 'b-grey' };
+const SENSITIVE_LABELS = {
+  otp: 'OTP', atm_pin: 'ATM PIN', pin: 'PIN', cvv: 'CVV', password: 'Password',
+  cnic: 'CNIC', payment_card: 'Debit/Credit Card', debit_card: 'Debit Card', credit_card: 'Credit Card', card: 'Card',
+  bank_account: 'Bank Account', bank_details: 'Bank Details', iban: 'IBAN', financial_information: 'Financial Information',
+};
+
+const sensitiveLabel = (key) => SENSITIVE_LABELS[key] || String(key).replaceAll('_', ' ');
 
 function Badge({ children, tone = 'b-grey' }) {
   return <span className={`pp-badge ${tone}`}>{children}</span>;
@@ -19,7 +26,20 @@ function Badge({ children, tone = 'b-grey' }) {
 
 function Result({ r }) {
   const lang = r.language;
-  const ent = r.entities;
+  const ent = r.entities && typeof r.entities === 'object' ? r.entities : {};
+  const urls = Array.isArray(ent.urls) ? ent.urls : [];
+  const phones = Array.isArray(ent.phones) ? ent.phones : [];
+  const emails = Array.isArray(ent.emails) ? ent.emails : [];
+  const amounts = Array.isArray(ent.amounts) ? ent.amounts : [];
+  const sensitiveCategories = Array.isArray(ent.sensitive_categories)
+    ? ent.sensitive_categories.filter((category) => typeof category === 'string' && Object.prototype.hasOwnProperty.call(SENSITIVE_LABELS, category))
+    : [];
+  const sensitiveValues = ent.sensitive_values && typeof ent.sensitive_values === 'object' && !Array.isArray(ent.sensitive_values)
+    ? ent.sensitive_values
+    : {};
+  const sensitiveValueCounts = Object.entries(sensitiveValues)
+    .filter(([category, count]) => Object.prototype.hasOwnProperty.call(SENSITIVE_LABELS, category) && Number.isInteger(count) && count > 0);
+  const sensitivity = r.sensitive && typeof r.sensitive === 'object' ? r.sensitive : {};
   const f = r.features;
   return (
     <div className="pp-result">
@@ -58,21 +78,31 @@ function Result({ r }) {
       <section>
         <h3>Extracted entities</h3>
         <ul className="pp-list">
-          {ent.urls.map((u, i) => (
+          {urls.map((u, i) => (
             <li key={`u${i}`}>🔗 <code>{u.normalized}</code> <small>domain: {u.domain}{u.is_shortened ? ' · shortened link' : ''}</small></li>
           ))}
-          {ent.phones.map((p, i) => <li key={`p${i}`}>📞 <code>{p.normalized}</code> <small>{p.country} {p.type} · from “{p.raw}”</small></li>)}
-          {ent.emails.map((e, i) => <li key={`e${i}`}>✉️ <code>{e}</code></li>)}
-          {ent.amounts.map((a, i) => <li key={`a${i}`}>💰 <code>{a.raw}</code> <small>= {a.value}{a.currency ? ` ${a.currency.toUpperCase()}` : ''}</small></li>)}
-          {!ent.urls.length && !ent.phones.length && !ent.emails.length && !ent.amounts.length && <li className="pp-muted">None found</li>}
+          {phones.map((p, i) => <li key={`p${i}`}>📞 <code>{p.normalized}</code> <small>{p.country} {p.type} · from “{p.raw}”</small></li>)}
+          {emails.map((e, i) => <li key={`e${i}`}>✉️ <code>{e}</code></li>)}
+          {amounts.map((a, i) => <li key={`a${i}`}>💰 <code>{a.raw}</code> <small>= {a.value}{a.currency ? ` ${a.currency.toUpperCase()}` : ''}</small></li>)}
+
+          {sensitiveCategories.map((category, i) => (
+            <li key={`sensitive-category-${category}-${i}`}><strong>Sensitive category:</strong> {sensitiveLabel(category)}</li>
+          ))}
+          {sensitiveValueCounts.length > 0 && (
+            <li><strong>Masked sensitive value counts:</strong>{' '}{sensitiveValueCounts.map(([category, count]) => `${count} ${sensitiveLabel(category)}`).join(', ')}</li>
+          )}
+          {sensitiveCategories.length === 0 && <li className="pp-muted">No sensitive information detected</li>}
+          {!urls.length && !phones.length && !emails.length && !amounts.length && !sensitiveCategories.length && !sensitiveValueCounts.length && (
+            <li className="pp-muted">No other entities found</li>
+          )}
         </ul>
       </section>
 
-      {r.sensitive.redacted && (
+      {sensitivity.redacted && (
         <section>
           <h3>Privacy</h3>
           <p className="pp-warn">
-            Sensitive values were masked before analysis: {r.sensitive.cnic} CNIC, {r.sensitive.card} card, {r.sensitive.otp} OTP/password.
+            Sensitive values were masked before analysis: {sensitivity.cnic || 0} CNIC, {sensitivity.card || 0} card, {sensitivity.otp || 0} OTP/password.
           </p>
         </section>
       )}

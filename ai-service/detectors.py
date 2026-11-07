@@ -34,6 +34,48 @@ PATTERNS = {
 }
 
 
+SENSITIVE_TERMS = {
+    "otp": r"\b(?:otp|one[ -]?time (?:password|passcode|code)|verification code|security code|sms code|message code|login code)\b|او\s*ٹی\s*پی|ون ٹائم پاس ?ورڈ|تصدیقی کوڈ|سیکیورٹی کوڈ",
+    "atm_pin": r"\b(?:atm\s*pin|pin(?: number| code)?)\b|اے\s*ٹی\s*ایم پن|اے ٹی ایم کا پن|پن کوڈ",
+    "cvv": r"\b(?:cvv|cvc|card security code)\b|سی وی وی|کارڈ کا سیکیورٹی کوڈ",
+    "password": r"\b(?:password|passcode|passphrase|login credentials|login details)\b|پاس ?ورڈ|خفیہ لفظ",
+    "bank_details": r"\b(?:bank (?:account )?(?:details|information|number)|account number|account details|routing number|sort code)\b|بینک (?:اکاؤنٹ|کی) (?:تفصیلات|معلومات|نمبر)|اکاؤنٹ نمبر|بینک کی معلومات",
+    "iban": r"\biban\b|آئی ?بان|بین الاقوامی اکاؤنٹ نمبر",
+    "cnic": r"\b(?:cnic|national id|identity card|id card|identity number)\b|شناختی کارڈ|قومی شناختی کارڈ|شناختی نمبر|قومی شناختی نمبر",
+    "payment_card": r"\b(?:credit|debit|bank) card(?: number| details| information)?\b|\bcard number\b|کریڈٹ کارڈ|ڈیبٹ کارڈ|بینک کارڈ|کارڈ نمبر|کارڈ کی تفصیلات",
+    "financial_information": r"\b(?:financial (?:information|details)|account balance|wallet details|payment details|beneficiary details)\b|مالی (?:معلومات|تفصیلات)|والٹ کی تفصیلات|ادائیگی کی تفصیلات|رقم کی معلومات",
+    "personal_identity": r"\b(?:date of birth|dob|passport number|social security number|ssn|home address|personal details)\b|تاریخ پیدائش|پاسپورٹ نمبر|گھر کا پتہ|ذاتی معلومات",
+    "contact_information": r"\b(?:email address|phone number|mobile number|contact details|home address)\b|ای میل ایڈریس|فون نمبر|موبائل نمبر|رابطے کی معلومات|گھر کا پتہ",
+}
+SENSITIVE_REGEXES = {name: re.compile(pattern, re.I) for name, pattern in SENSITIVE_TERMS.items()}
+DISCLOSURE_ACTION = re.compile(
+    r"\b(?:send|share|provide|give|tell|ask|request|text|reply|forward|submit|enter|type|write|confirm|verify|read(?:\s+out)?|reveal|disclose|update|upload|scan)\b"
+    r"|\b(?:what\s+is|what's|could\s+you\s+(?:send|share|give|tell)|would\s+you\s+(?:send|share|give|tell)|asking\s+for|need\s+you\s+to)\b"
+    r"|\b(?:mujhe|hamen|hamein)\s+(?:bhej|bata|likh|share|send|provide)\w*\b"
+    r"|\b(?:bhej(?:o|ein|ain|na|den|do)|bata(?:o|ein|en|na|den|do)|likh(?:o|ein|en)|share\s+karein|send\s+karein|dein|dijiye|batayein)\b"
+    r"|بھیج(?:یں|و|دو|دیں)|بتا(?:ئیں|ؤ|دیں)|لکھ(?:یں|و)|شیئر\s*کریں|فراہم\s*کریں|درج\s*کریں|دے\s*دیں|دیں", re.I)
+ANTI_SCAM = re.compile(
+    r"\b(?:scam warning|fraud warning|phishing warning|this (?:is|looks like) a scam|how to (?:spot|avoid|report)|report (?:this|the message)|never share|do not (?:share|send|click|reply|pay)|don't (?:share|send|click|reply|pay)|dont (?:share|send|click|reply|pay)|fraud awareness|scam awareness)\b"
+    r"|فراڈ سے بچیں|دھوکے سے بچیں|خبردار|مت\s+بھیجیں|ہرگز\s+نہ|شیئر\s+نہ\s+کریں|نہ\s+بتائیں|نہ\s+دیں|نہ\s+کھولیں"
+    r"|\b(?:scam|fraud)\s+ki\s+nishani\b|\bfraud\s+se\s+bachne\b|\b(?:share|send|click|reply)\s+na\s+karein\b", re.I)
+
+
+def _sensitive_request(text: str) -> tuple[bool, list[str]]:
+    """Match a sensitive category only when a disclosure action occurs nearby."""
+    actions = list(DISCLOSURE_ACTION.finditer(text))
+    found: list[str] = []
+    for category, pattern in SENSITIVE_REGEXES.items():
+        for term in pattern.finditer(text):
+            if any(
+                abs(action.start() - term.start()) <= 100
+                and not re.search(r"[.!?\n]", text[min(action.end(), term.end()):max(action.start(), term.start())])
+                for action in actions
+            ):
+                found.append(category)
+                break
+    return bool(found), sorted(set(found))
+
+
 def _sigmoid(value: float) -> float:
     if value >= 0:
         z = math.exp(-min(value, 30))
@@ -129,7 +171,8 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     clean = prepared["clean_text"] or text
     language = prepared["language"]["code"]
     tokens = prepared["tokens"]
-    if len(tokens) < 3 and not any(PATTERNS[k].search(clean) for k in
+    sensitive_request, sensitive_categories = _sensitive_request(f"{clean} {text}")
+    if len(tokens) < 3 and not sensitive_request and not any(PATTERNS[k].search(clean) for k in
                                    ("credential_request", "payment_request", "prize_lure", "threat_or_urgency")):
         return _result(None, ["There is too little message context to assess scam risk. Include the full message and sender details."],
                        language=language, signals={"method": "text", "channel": channel, "preprocessing": PREPROCESS_VERSION})
@@ -138,6 +181,9 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     # Run detectors against submitted text as well as normalized text: normalization can
     # deliberately protect sensitive entities or rewrite spellings before classification.
     features = {name: bool(pattern.search(clean) or pattern.search(text)) for name, pattern in PATTERNS.items()}
+    features["sensitive_data_request"] = sensitive_request
+    features["credential_request"] = sensitive_request and bool(set(sensitive_categories) & {"otp", "atm_pin", "cvv", "password"})
+    features["anti_scam_context"] = bool(ANTI_SCAM.search(clean) or ANTI_SCAM.search(text))
     if features["anti_scam_context"]:
         # Educational or protective text often quotes scam phrases; suppress these indicators.
         for name in ("sensitive_data_request", "credential_request", "payment_request", "threat_or_urgency", "prize_lure"):
@@ -168,6 +214,8 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     for name, active in features.items():
         if active and name != "anti_scam_context":
             reasons.append(explanations.get(name, name.replace("_", " ").capitalize() + " pattern detected."))
+    if sensitive_categories and features["sensitive_data_request"]:
+        reasons.append("Sensitive information categories involved: " + ", ".join(sensitive_categories) + ".")
 
     # Apply the SMS corpus only when there is enough English message evidence. It is not an email,
     # phone-reputation, URL-reputation, or multilingual scam dataset.
@@ -227,6 +275,7 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
         "method": "text_evidence_and_sms_model" if model.get("applicable") else "text_evidence",
         "channel": channel,
         "features": features,
+        "detected_categories": sensitive_categories if features["sensitive_data_request"] else [],
         "model_applicable": bool(model.get("applicable")),
         "model_probability": model.get("spam_probability"),
         "preprocessing_version": PREPROCESS_VERSION,

@@ -203,6 +203,7 @@ class _Cleaned:
     questions: int = 0
     upper_ratio: float = 0.0
     sensitive: Dict[str, int] = field(default_factory=lambda: {"cnic": 0, "card": 0, "otp": 0})
+    sensitive_categories: List[str] = field(default_factory=list)
     urls: List[dict] = field(default_factory=list)
     emails: List[str] = field(default_factory=list)
     phones: List[dict] = field(default_factory=list)
@@ -258,8 +259,10 @@ def _clean(text, source: str = "text", redact: bool = True, max_chars: int = DEF
     text = ent.EMAIL_RE.sub(email_sub, text)
     text = ent.URL_RE.sub(url_sub, text)
 
-    if redact:
-        text, out.sensitive = ent.redact_sensitive(text)
+    # Secret-like values are always masked in returned text, even when a caller
+    # disables optional redaction. The flag remains accepted for API compatibility.
+    out.sensitive_categories = ent.detect_sensitive_categories(text)
+    text, out.sensitive = ent.redact_sensitive(text)
 
     def phone_sub(m: re.Match) -> str:
         info = ent.normalise_phone(m.group(0))
@@ -336,7 +339,8 @@ def preprocess_text(
     Args:
         text: raw user text, or raw OCR output from Module 4.
         source: "text" (default) or "ocr" (re-joins hard-wrapped lines, removes glyph noise).
-        redact_sensitive: mask CNIC / card numbers and OTP / password values (privacy, Objective 11).
+        redact_sensitive: legacy option retained for compatibility; secret-like values are
+            always masked in returned text, even when this is False.
         include_token_tags: add per-token language tags to the result (debugging / UI).
     """
     if source not in ("text", "ocr"):
@@ -356,8 +360,12 @@ def preprocess_text(
         "clean_text": c.clean_text,
         "tokens": tokens,
         "language": lang,
-        "entities": {"urls": c.urls, "emails": c.emails, "phones": c.phones, "amounts": c.amounts},
-        "sensitive": {**c.sensitive, "redacted": bool(redact_sensitive and any(c.sensitive.values()))},
+        "entities": {
+            "urls": c.urls, "emails": c.emails, "phones": c.phones, "amounts": c.amounts,
+            "sensitive_categories": c.sensitive_categories,
+            "sensitive_values": dict(c.sensitive),
+        },
+        "sensitive": {**c.sensitive, "redacted": bool(any(c.sensitive.values()))},
         "features": _features(c, tokens),
         "normalization": {**c.notes.counts, "examples": c.notes.items},
     }
@@ -365,7 +373,7 @@ def preprocess_text(
 
 def clean_text_only(text: str, source: str = "text", redact_sensitive: bool = True,
                     max_chars: int = DEFAULT_MAX_CHARS) -> str:
-    """Fast path for model training / inference: returns just the normalised string."""
+    """Fast path for training / inference; secret-like values are always masked."""
     return _clean(text, source=source, redact=redact_sensitive, max_chars=max_chars).clean_text
 
 
