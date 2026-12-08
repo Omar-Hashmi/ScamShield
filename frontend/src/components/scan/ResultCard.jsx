@@ -136,10 +136,6 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
         </div>
       </div>
 
-      <div className="result-quick-actions">
-        <button type="button" className="btn-outline result-reset" onClick={onReset}>Scan something else</button>
-      </div>
-
       {result.riskScore !== null && (
         <div className="risk">
           <div className="risk-head"><span>Estimated scam risk</span><strong>{result.riskScore}<small>/100</small></strong></div>
@@ -149,9 +145,12 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
         </div>
       )}
 
-      {result.confidence !== null && result.confidence !== undefined && (
-        <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
-      )}
+      <div className="risk-confidence-actions">
+        {result.confidence !== null && result.confidence !== undefined && (
+          <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
+        )}
+        <button type="button" className="btn-outline result-reset" onClick={onReset}>Scan something else</button>
+      </div>
 
       <div className="result-explanation-grid">
         <WhyPanel result={result} />
