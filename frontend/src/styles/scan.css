@@ -93,6 +93,25 @@
 
 .reasons h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
 .reasons ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.6; color: #2c3d6b; }
+.module-five { display: grid; gap: 12px; padding: 17px; border: 1px solid #dce7f5; border-radius: 14px; background: #f8faff; }
+.module-five-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.module-five-heading h3 { margin: 0; color: var(--navy); font-size: 15px; font-weight: 650; }
+.module-five-eyebrow { margin: 0 0 3px; color: #6380ae; font-size: 9px; font-weight: 750; letter-spacing: .12em; }
+.module-five-count { flex: none; padding: 5px 9px; border-radius: 999px; background: #e9f0fc; color: #315fa8; font-size: 11px; font-weight: 650; }
+.module-five-empty, .module-five-caveat { margin: 0; color: #6e7d97; font-size: 12px; line-height: 1.55; }
+.module-five-categories { display: flex; flex-wrap: wrap; gap: 6px; }
+.module-five-category { padding: 4px 8px; border: 1px solid #d9e5f5; border-radius: 999px; background: #fff; color: #45618c; font-size: 10.5px; font-weight: 600; text-transform: capitalize; }
+.module-five-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.module-five-hit { display: grid; gap: 5px; padding: 11px 12px; border: 1px solid #e5ebf4; border-radius: 10px; background: #fff; }
+.module-five-hit-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.module-five-hit-top strong { color: #273a61; font-size: 12px; text-transform: capitalize; }
+.module-five-hit-category { color: #7b89a0; font-size: 10.5px; text-transform: capitalize; }
+.module-five-hit blockquote { margin: 2px 0 0; padding: 7px 10px; border-left: 3px solid #91add9; border-radius: 0 7px 7px 0; background: #f5f8fd; color: #415574; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.module-five-severity { flex: none; padding: 3px 7px; border-radius: 999px; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.severity-low { background: #edf2f8; color: #63738a; }
+.severity-medium { background: #fff2d6; color: #8b5b00; }
+.severity-high { background: #fde8e8; color: #a83238; }
+.module-five-caveat { padding-top: 9px; border-top: 1px solid #e4ebf5; }
 .dataset-note { margin: -4px 0 0; color: #7a879e; font-size: 11.5px; line-height: 1.6; }
 .dataset-note a { color: #315fa8; text-underline-offset: 2px; }
 

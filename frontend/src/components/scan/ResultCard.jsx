@@ -10,8 +10,72 @@ const VERDICTS = {
 };
 
 const TYPE_LABEL = { text: 'Message', url: 'Link', image: 'Screenshot', phone: 'Phone number' };
+const CATEGORY_LABELS = {
+  financial: 'Financial', investment: 'Investment', credential_theft: 'Credential theft',
+  social_engineering: 'Social engineering', prize: 'Prize', employment: 'Employment',
+  links: 'Links', delivery: 'Delivery', phishing: 'Phishing',
+};
+const SEVERITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
 
-// Compact summary shown straight after submission. The full explainability view is a later module.
+function ModuleFiveEvidence({ scan, signals }) {
+  const module5 = signals?.module_5;
+  if (!module5 && !['text', 'image'].includes(scan.inputType)) return null;
+  const hits = Array.isArray(module5?.rule_hits) ? module5.rule_hits : [];
+
+  return (
+    <section className="module-five" aria-labelledby="module-five-heading">
+      <div className="module-five-heading">
+        <div>
+          <p className="module-five-eyebrow">MODULE 5</p>
+          <h3 id="module-five-heading">Rule-based evidence</h3>
+        </div>
+        {module5 && <span className="module-five-count">{hits.length} {hits.length === 1 ? 'rule' : 'rules'} matched</span>}
+      </div>
+
+      {!module5 ? (
+        <p className="module-five-empty">Rule evidence was not included in this scan result.</p>
+      ) : hits.length === 0 ? (
+        <p className="module-five-empty">No configured Module 5 rules matched this content.</p>
+      ) : (
+        <>
+          {Array.isArray(module5.categories) && module5.categories.length > 0 && (
+            <div className="module-five-categories" aria-label="Matched categories">
+              {module5.categories.map((category) => (
+                <span className="module-five-category" key={category}>
+                  {CATEGORY_LABELS[category] || category.replaceAll('_', ' ')}
+                </span>
+              ))}
+            </div>
+          )}
+          <ul className="module-five-list">
+            {hits.map((hit, index) => (
+              <li className="module-five-hit" key={`${hit.rule_id || 'rule'}-${index}`}>
+                <div className="module-five-hit-top">
+                  <strong>{(hit.rule_id || 'matched-rule').replaceAll('-', ' ')}</strong>
+                  {hit.severity && (
+                    <span className={`module-five-severity severity-${hit.severity}`}>
+                      {SEVERITY_LABELS[hit.severity] || hit.severity}
+                    </span>
+                  )}
+                </div>
+                <span className="module-five-hit-category">
+                  {CATEGORY_LABELS[hit.category] || hit.category?.replaceAll('_', ' ') || 'Other'}
+                </span>
+                {hit.evidence && <blockquote>{hit.evidence}</blockquote>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <p className="module-five-caveat">
+        These are matched text patterns to help explain the assessment. A rule match by itself does not prove fraud or change the risk score.
+      </p>
+    </section>
+  );
+}
+
+// Shows the scan assessment and Module 5 rule evidence immediately after submission.
 export default function ResultCard({ scan, onReset, isAuthenticated }) {
   const [copied, setCopied] = useState(false);
   const { result } = scan;
@@ -54,6 +118,8 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
           <ul>{result.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
         </div>
       )}
+
+      <ModuleFiveEvidence scan={scan} signals={result.signals} />
 
       {result.signals?.dataset === 'uci_sms_spam_collection' && (
         <p className="dataset-note">
