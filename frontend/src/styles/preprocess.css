@@ -1,5 +1,5 @@
 /* Multilingual text preprocessing page */
-.pp-page { min-height: calc(100vh - 68px); margin-left: 228px; padding: 28px 16px; background: linear-gradient(135deg, #f7faff, #e8f0ff); }
+.pp-page { min-height: calc(100vh - 68px); margin-left: var(--sidebar-width, 228px); padding: 28px 16px; background: linear-gradient(135deg, #f7faff, #e8f0ff); transition: margin-left .2s ease; }
 .pp-card { max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: clamp(20px, 4vw, 36px); box-shadow: 0 30px 60px -30px rgba(11, 27, 77, .25); }
 .pp-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
 .pp-head h1 { font-size: 24px; }
