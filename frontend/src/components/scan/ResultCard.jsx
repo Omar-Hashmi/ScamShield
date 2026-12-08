@@ -17,6 +17,17 @@ const CATEGORY_LABELS = {
 };
 const SEVERITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
 
+function WhyPanel({ result }) {
+  return (
+    <section className="evidence-panel" aria-labelledby="why-heading">
+      <h3 id="why-heading">Why we think so</h3>
+      {result.reasons.length > 0
+        ? <ul className="reason-list">{result.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+        : <p className="module-five-empty">No additional explanation was provided.</p>}
+    </section>
+  );
+}
+
 function EvidencePanel({ result }) {
   const module5 = result.signals?.module_5;
   const hits = Array.isArray(module5?.rule_hits) ? module5.rule_hits : [];
@@ -24,14 +35,9 @@ function EvidencePanel({ result }) {
   return (
     <section className="evidence-panel" aria-labelledby="evidence-heading">
       <div className="evidence-panel-heading">
-        <h3 id="evidence-heading">Why we think so</h3>
+        <h3 id="evidence-heading">Evidence</h3>
         {module5 && <span className="module-five-count">{hits.length} {hits.length === 1 ? 'rule' : 'rules'} matched</span>}
       </div>
-      {result.reasons.length > 0
-        ? <ul className="reason-list">{result.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
-        : <p className="module-five-empty">No additional explanation was provided.</p>}
-
-      <h4 className="evidence-subheading">Evidence</h4>
       {hits.length > 0 ? (
         <ul className="module-five-list">
           {hits.map((hit, index) => (
@@ -83,21 +89,21 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
         </div>
       </div>
 
-      <div className="result-analysis-grid">
-        <section className="risk analysis-panel" aria-label="Estimated risk">
-          <div className="risk-head">
-            <span>Estimated scam risk</span>
-            {result.riskScore !== null ? <strong>{result.riskScore}<small>/100</small></strong> : <strong>—</strong>}
+      {result.riskScore !== null && (
+        <div className="risk">
+          <div className="risk-head"><span>Estimated scam risk</span><strong>{result.riskScore}<small>/100</small></strong></div>
+          <div className="risk-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.riskScore} aria-label="Risk score">
+            <span className={`risk-fill tone-${v.tone}`} style={{ width: `${result.riskScore}%` }} />
           </div>
-          {result.riskScore !== null ? (
-            <div className="risk-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.riskScore} aria-label="Risk score">
-              <span className={`risk-fill tone-${v.tone}`} style={{ width: `${result.riskScore}%` }} />
-            </div>
-          ) : <p className="module-five-empty">Not enough information to estimate risk.</p>}
-          {result.confidence !== null && result.confidence !== undefined && (
-            <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
-          )}
-        </section>
+        </div>
+      )}
+
+      {result.confidence !== null && result.confidence !== undefined && (
+        <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
+      )}
+
+      <div className="result-explanation-grid">
+        <WhyPanel result={result} />
         <EvidencePanel result={result} />
       </div>
 
