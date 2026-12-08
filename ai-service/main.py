@@ -1,6 +1,5 @@
 """ScamShield FastAPI inference and preprocessing API."""
 import hmac
-import io
 import os
 from typing import Literal, Optional
 
@@ -8,6 +7,9 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from pydantic import BaseModel, Field
 
 from app.preprocessing import DEFAULT_MAX_CHARS, PREPROCESS_VERSION, preprocess_text
+from app.ocr import OcrOptions, error_to_analysis_result, process_screenshot, to_analysis_result
+from app.ocr.errors import OcrError, OcrInputError
+from app.ocr.router import create_router as create_ocr_router
 from detectors import analyze_phone, analyze_screenshot_text, analyze_text, analyze_url
 
 app = FastAPI(title="ScamShield AI inference", version="0.3.0")
@@ -20,6 +22,11 @@ PREPROCESS_MAX_BATCH = int(os.getenv("PREPROCESS_MAX_BATCH", "100"))
 def require_internal_key(x_internal_key: Optional[str] = Header(default=None)) -> None:
     if INTERNAL_KEY and not hmac.compare_digest(x_internal_key or "", INTERNAL_KEY):
         raise HTTPException(status_code=401, detail="unauthorized")
+
+
+# Full OCR report endpoint for trusted internal consumers; screenshot scans also
+# use the same service through /analyze/image below.
+app.include_router(create_ocr_router(dependencies=[Depends(require_internal_key)]))
 
 
 class AnalysisResult(BaseModel):
@@ -113,42 +120,19 @@ def analyze_phone_route(body: PhoneIn):
 
 
 @app.post("/analyze/image", response_model=AnalysisResult, dependencies=[Depends(require_internal_key)])
-async def analyze_image(scan_id: str = Form(...), file: UploadFile = File(...)):
-    data = await file.read(MAX_IMAGE_BYTES + 1)
+def analyze_image(scan_id: str = Form(...), file: UploadFile = File(...)):
+    data = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="image too large")
     if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="unsupported image type")
     try:
-        from PIL import Image
-        import pytesseract
-        from pytesseract import Output
-
-        image = Image.open(io.BytesIO(data)).convert("RGB")
-        try:
-            ocr = pytesseract.image_to_data(image, lang="eng", output_type=Output.DICT)
-        except pytesseract.TesseractNotFoundError:
-            return AnalysisResult(verdict="unknown", risk_score=None, confidence=0,
-                                  reasons=["The Tesseract OCR engine is not installed or is not on PATH. Install it to analyze screenshot text."],
-                                  signals={"method": "screenshot_ocr", "ocr_available": False})
-        words, scores = [], []
-        for word, raw_score in zip(ocr.get("text", []), ocr.get("conf", [])):
-            if word and word.strip():
-                words.append(word.strip())
-                try:
-                    if float(raw_score) >= 0:
-                        scores.append(float(raw_score) / 100)
-                except (TypeError, ValueError):
-                    pass
-        extracted = " ".join(words)
-        ocr_confidence = sum(scores) / len(scores) if scores else 0.0
-        result = analyze_screenshot_text(extracted, ocr_confidence)
-        return AnalysisResult(**result)
-    except ImportError:
-        return AnalysisResult(verdict="unknown", risk_score=None, confidence=0,
-                              reasons=["Screenshot OCR is not installed. Install Pillow, pytesseract, and the Tesseract OCR engine to analyze image text."],
-                              signals={"method": "screenshot_ocr", "ocr_available": False})
-    except Exception:
-        return AnalysisResult(verdict="unknown", risk_score=None, confidence=0,
-                              reasons=["The screenshot could not be read by OCR. Try a clearer image or paste the message text."],
-                              signals={"method": "screenshot_ocr", "ocr_available": True})
+        # Module 4 validates, enhances and reads the screenshot. The detector applies
+        # Module 3 through analyze_text, so avoid normalizing the same OCR text twice.
+        ocr = process_screenshot(data, OcrOptions(preprocess=False))
+        return AnalysisResult(**to_analysis_result(ocr, analyze_screenshot_text))
+    except OcrInputError as exc:
+        # User-correctable image problems are scan results, never a safe verdict.
+        return AnalysisResult(**error_to_analysis_result(exc))
+    except OcrError as exc:
+        raise HTTPException(status_code=exc.http_status, detail=exc.public_message) from exc
