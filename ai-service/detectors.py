@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlparse
 
 from app.preprocessing import PREPROCESS_VERSION, preprocess_text
-from module_5 import analyze_rules
+from module_5 import analyze_rules, find_pattern_evidence
 from spam_classifier import classify_message
 
 BRANDS = {
@@ -70,6 +70,10 @@ CODE_SHARING_REQUEST = re.compile(
     r"\b(?:your\s+|the\s+|this\s+)?(?:whatsapp\s+|verification\s+|security\s+|login\s+|sms\s+|message\s+)?code\b|"
     r"\b(?:whatsapp|verification|security|login|sms|message) code\b.{0,35}"
     r"\b(?:send|share|forward|reply|tell|read)\b", re.I)
+SCORING_FEATURE_ORDER = (
+    "sensitive_data_request", "credential_request", "payment_request", "employment_fee_request",
+    "high_pay_remote_job", "authority_impersonation", "threat_or_urgency", "prize_lure", "secrecy_or_bypass",
+)
 
 
 def _high_pay_remote_job(text: str) -> bool:
@@ -98,6 +102,81 @@ def _sensitive_request(text: str) -> tuple[bool, list[str]]:
                 found.append(category)
                 break
     return bool(found), sorted(set(found))
+
+
+def _trigger_evidence(text: str, clean: str, features: dict, scored_features: set[str],
+                      extracted_urls: list[dict], url_results: list[dict],
+                      model: dict, sensitive_categories: list[str]) -> list[dict]:
+    """Expose source sentences for the legacy signals that actually enter scoring."""
+    rows: dict[str, dict] = {}
+
+    def add(matches: list[dict[str, str]], signal: str | list[str], source: str = "detector") -> None:
+        for match in matches:
+            sentence = match["evidence"]
+            row = rows.setdefault(sentence, {"source": source, "evidence": sentence,
+                                             "signals": [], "matched_terms": []})
+            signal_names = signal if isinstance(signal, list) else [signal]
+            for signal_name in signal_names:
+                if signal_name not in row["signals"]:
+                    row["signals"].append(signal_name)
+            term = match.get("matched_text", "")
+            if term and term not in row["matched_terms"]:
+                row["matched_terms"].append(term)
+
+    for name in (feature for feature in SCORING_FEATURE_ORDER if feature in scored_features):
+        pattern = PATTERNS.get(name)
+        if pattern:
+            matches = find_pattern_evidence(text, pattern, limit=1)
+            processed_matches = find_pattern_evidence(clean, pattern, limit=1) if not matches else []
+            add(matches or processed_matches, name, "detector" if matches else "preprocessed_text")
+            if name == "sensitive_data_request" and not matches and not processed_matches:
+                for category in sensitive_categories:
+                    term_pattern = SENSITIVE_REGEXES.get(category)
+                    if term_pattern:
+                        term_matches = find_pattern_evidence(text, term_pattern, limit=1)
+                        add(term_matches or find_pattern_evidence(clean, term_pattern, limit=1), name)
+        elif name == "high_pay_remote_job":
+            for pattern in (JOB_CONTEXT, REMOTE_WORK, HOURLY_PAY):
+                matches = find_pattern_evidence(text, pattern, limit=1)
+                add(matches or find_pattern_evidence(clean, pattern, limit=1), name,
+                    "detector" if matches else "preprocessed_text")
+
+    if features.get("anti_scam_context"):
+        matches = find_pattern_evidence(text, ANTI_SCAM, limit=1)
+        add(matches or find_pattern_evidence(clean, ANTI_SCAM, limit=1), "anti_scam_context", "protective_context")
+
+    for item, result in zip(extracted_urls[:5], url_results):
+        raw_url = item.get("raw") or item.get("normalized") or ""
+        if not raw_url:
+            continue
+        url_features = result.get("signals", {}).get("features", {})
+        labels = [name for name, enabled in url_features.items() if enabled]
+        labels = labels or ["url_structure_checked"]
+        found = find_pattern_evidence(text, re.compile(re.escape(raw_url), re.IGNORECASE), limit=1)
+        if found:
+            add(found, labels, "url")
+        else:
+            add([{"matched_text": raw_url, "evidence": raw_url}], labels, "url")
+
+    if model.get("applicable"):
+        row = {"source": "sms_model", "signals": ["English SMS classifier"],
+               "matched_terms": [],
+               "evidence": ("The classifier assessed the full message as a whole and does not provide "
+                            "sentence-level explanations. Estimated spam match: "
+                            f"{round(model.get('spam_probability', 0) * 100)}%.")}
+        rows[f"__sms_model_{len(rows)}"] = row
+
+    sender = re.search(r"(?im)^\s*from:.*?@([^\s>]+)", text)
+    reply = re.search(r"(?im)^\s*reply-to:.*?@([^\s>]+)", text)
+    if sender and reply and sender.group(1).strip(".>").lower() != reply.group(1).strip(".>").lower():
+        sender_domain = sender.group(1).strip(".>").lower()
+        reply_domain = reply.group(1).strip(".>").lower()
+        row = {"source": "email_headers", "signals": ["from_reply_to_mismatch"],
+               "matched_terms": [f"From domain: {sender_domain}", f"Reply-To domain: {reply_domain}"],
+               "evidence": f"The From domain ({sender_domain}) differs from the Reply-To domain ({reply_domain})."}
+        rows[f"__email_headers_{len(rows)}"] = row
+
+    return list(rows.values())[:10]
 
 
 def _sigmoid(value: float) -> float:
@@ -208,7 +287,7 @@ def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: 
                                    ("credential_request", "payment_request", "prize_lure", "threat_or_urgency")):
         return _result(None, ["There is too little message context to assess scam risk. Include the full message and sender details."],
                        language=language, signals={"method": "text", "channel": channel, "preprocessing": PREPROCESS_VERSION,
-                                                   "module_5": module_5_evidence})
+                                                   "module_5": module_5_evidence, "trigger_evidence": []})
 
     reasons: list[str] = []
     # Run detectors against submitted text as well as normalized text: normalization can
@@ -231,6 +310,7 @@ def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: 
         "authority_impersonation": 0.45, "threat_or_urgency": 0.7,
         "prize_lure": 0.8, "secrecy_or_bypass": 1.2,
     }
+    scored_features = {name for name, active in features.items() if active and name in weights}
     rule_log_odds = sum(weights.get(name, 0) for name, active in features.items() if active)
     evidence = sum(bool(features.get(name)) for name in weights)
     if features["sensitive_data_request"]:
@@ -307,6 +387,14 @@ def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: 
     if extra_reasons:
         reasons.extend(extra_reasons)
     evidence += extra_evidence
+    trigger_evidence = _trigger_evidence(text, clean, features, scored_features,
+                                         extracted_urls, url_results, model, sensitive_categories)
+    score_sentences = {item["evidence"] for item in trigger_evidence}
+    for rule_hit in module_5_evidence["rule_hits"]:
+        if rule_hit.get("evidence") in score_sentences:
+            # Keep the additional rule match and matched phrase, while avoiding
+            # duplicating the same source sentence in the API result.
+            rule_hit["evidence"] = ""
     signals = {
         "method": "text_evidence_and_sms_model" if model.get("applicable") else "text_evidence",
         "channel": channel,
@@ -317,6 +405,7 @@ def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: 
         "preprocessing_version": PREPROCESS_VERSION,
         "url_checks": [r["signals"] for r in url_results],
         "module_5": module_5_evidence,
+        "trigger_evidence": trigger_evidence,
     }
     return _result(probability, reasons, evidence=evidence, language=language,
                    confidence_cap=confidence_cap, signals=signals)

@@ -16,6 +16,19 @@ const CATEGORY_LABELS = {
   links: 'Links', delivery: 'Delivery', phishing: 'Phishing',
 };
 const SEVERITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
+const SIGNAL_LABELS = {
+  sensitive_data_request: 'Request for sensitive information', credential_request: 'Credential request',
+  payment_request: 'Payment request', employment_fee_request: 'Employment fee request',
+  high_pay_remote_job: 'High-pay remote job offer', authority_impersonation: 'Authority or brand reference',
+  threat_or_urgency: 'Urgency or threat', prize_lure: 'Prize or reward claim',
+  secrecy_or_bypass: 'Secrecy or security bypass', anti_scam_context: 'Protective scam-warning language',
+  url_structure_checked: 'URL structure check', shortener: 'Shortened URL', brand_domain_mismatch: 'Brand and domain mismatch',
+  brand_lookalike: 'Lookalike domain', credential_path: 'Sign-in or verification URL path',
+  url_credentials: 'Credentials embedded in URL', suspicious_tld: 'Unusual URL ending', ip_host: 'IP address used as host',
+  punycode: 'Punycode domain', excessive_subdomains: 'Unusually deep subdomain', from_reply_to_mismatch: 'Email sender mismatch',
+};
+
+const signalLabel = (signal) => SIGNAL_LABELS[signal] || signal.replaceAll('_', ' ');
 
 function WhyPanel({ result }) {
   return (
@@ -31,6 +44,14 @@ function WhyPanel({ result }) {
 function EvidencePanel({ result }) {
   const module5 = result.signals?.module_5;
   const hits = Array.isArray(module5?.rule_hits) ? module5.rule_hits : [];
+  const scoreEvidence = Array.isArray(result.signals?.trigger_evidence) ? result.signals.trigger_evidence : [];
+  const urlFeatures = result.signals?.method === 'url_structure' ? result.signals?.features : null;
+  const urlEvidence = urlFeatures && Object.keys(urlFeatures).length > 0 ? [{
+    source: 'url', signals: Object.keys(urlFeatures).filter((key) => urlFeatures[key]),
+    matched_terms: result.signals?.hostname ? [result.signals.hostname] : [],
+    evidence: result.reasons?.[0] || 'The submitted address was checked for structural warning signs.',
+  }] : [];
+  const usedEvidence = scoreEvidence.length ? scoreEvidence : urlEvidence;
 
   return (
     <section className="evidence-panel" aria-labelledby="evidence-heading">
@@ -38,10 +59,37 @@ function EvidencePanel({ result }) {
         <h3 id="evidence-heading">Evidence</h3>
         {module5 && <span className="module-five-count">{hits.length} {hits.length === 1 ? 'rule' : 'rules'} matched</span>}
       </div>
-      {hits.length > 0 ? (
-        <ul className="module-five-list">
-          {hits.map((hit, index) => (
-            <li className="module-five-hit" key={`${hit.rule_id || 'rule'}-${index}`}>
+      {usedEvidence.length > 0 ? (
+        <>
+          <p className="evidence-group-label">Signals used in the risk assessment</p>
+          <ul className="module-five-list">
+            {usedEvidence.map((item, index) => (
+              <li className="module-five-hit" key={`${item.source || 'signal'}-${index}`}>
+                <div className="module-five-hit-top">
+                  <strong>{item.source === 'url' ? 'Link analysis' : item.source === 'sms_model' ? 'SMS message model' : item.source === 'email_headers' ? 'Email header check' : item.source === 'protective_context' ? 'Protective context' : item.source === 'preprocessed_text' ? 'Processed text signal' : 'Message signal'}</strong>
+                  {item.source === 'protective_context' && <span className="module-five-severity severity-low">Risk reduced</span>}
+                </div>
+                {item.signals?.length > 0 && (
+                  <span className="evidence-trigger">{item.signals.map(signalLabel).join(' · ')}</span>
+                )}
+                {item.matched_terms?.length > 0 && (
+                  <span className="evidence-trigger">Matched: {item.matched_terms.join(' · ')}</span>
+                )}
+                {item.evidence && <blockquote>{item.evidence}</blockquote>}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="module-five-empty">No sentence-level score evidence was returned for this assessment.</p>
+      )}
+
+      {hits.length > 0 && (
+        <>
+          <p className="evidence-group-label">Other configured rule matches</p>
+          <ul className="module-five-list">
+            {hits.map((hit, index) => (
+              <li className="module-five-hit" key={`${hit.rule_id || 'rule'}-${index}`}>
               <div className="module-five-hit-top">
                 <strong>{CATEGORY_LABELS[hit.category] || hit.category?.replaceAll('_', ' ') || 'Matched pattern'}</strong>
                 {hit.severity && (
@@ -54,13 +102,10 @@ function EvidencePanel({ result }) {
               {(hit.evidence || hit.matched_text) && <blockquote>{hit.evidence || hit.matched_text}</blockquote>}
             </li>
           ))}
-        </ul>
-      ) : (
-        <p className="module-five-empty">
-          {module5 ? 'No configured Module 5 evidence patterns matched this content.' : 'No Module 5 rule evidence was attached to this result.'}
-        </p>
+          </ul>
+          <p className="module-five-caveat">Configured rule matches are supporting explanations and do not currently change the risk score.</p>
+        </>
       )}
-      <p className="module-five-caveat">Matched phrases explain the rule signals; they do not prove fraud by themselves.</p>
     </section>
   );
 }

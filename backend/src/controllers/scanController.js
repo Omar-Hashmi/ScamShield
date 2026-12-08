@@ -7,6 +7,22 @@ const { ValidationError } = require('../validators/errors');
 const { analyze, normalizeResult, AnalysisError } = require('../services/analysisClient');
 const { removeFile } = require('../utils/tempFiles');
 
+// Evidence excerpts are returned to the submitting client for this result view,
+// but are not retained in scan history (especially OCR-derived message text).
+function resultForStorage(result) {
+  if (!result?.signals) return result;
+  const stored = JSON.parse(JSON.stringify(result));
+  delete stored.signals.trigger_evidence;
+  const hits = stored.signals.module_5?.rule_hits;
+  if (Array.isArray(hits)) {
+    for (const hit of hits) {
+      delete hit.evidence;
+      delete hit.matched_text;
+    }
+  }
+  return stored;
+}
+
 // POST /api/scans
 // React submission -> validate -> identify input type -> call FastAPI -> return scan id + result
 exports.createScan = async (req, res, next) => {
@@ -34,7 +50,7 @@ exports.createScan = async (req, res, next) => {
       const raw = await analyze(submission, { scanId, filePath: file?.path });
       result = normalizeResult(raw);
       if (scan) {
-        scan.result = result;
+        scan.result = resultForStorage(result);
         scan.status = 'completed';
       }
     } catch (err) {
@@ -57,7 +73,7 @@ exports.createScan = async (req, res, next) => {
       scanId,
       inputType: submission.inputType,
       status: 'completed',
-      result: scan ? scan.result : result,
+      result,
       ...(scan ? { createdAt: scan.createdAt, saved: true } : { saved: false }),
     });
   } catch (err) {

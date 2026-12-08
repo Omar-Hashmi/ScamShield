@@ -13,6 +13,19 @@ from typing import Any
 DEFAULT_RULES = Path(__file__).with_name("config") / "scam_rules.json"
 MAX_TEXT_CHARS = 20_000
 MAX_RULES = 500
+_CNIC_VALUE = re.compile(r"(?<!\d)\d{5}[ -]?\d{7}[ -]?\d(?!\d)")
+_LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){11,18}\d(?!\d)")
+_CODE_VALUE = re.compile(
+    r"(?i)(\b(?:otp|one[ -]?time (?:password|code)|verification code|security code|sms code|pin|passcode)\b\D{0,18})(\d{4,8})(?!\d)"
+)
+_URL_QUERY = re.compile(r"((?:https?://|www\.)[^\s?#]+)\?[^\s#]+", re.IGNORECASE)
+
+
+def _redact_excerpt(value: str) -> str:
+    value = _CNIC_VALUE.sub("[redacted ID]", value)
+    value = _LONG_NUMBER.sub("[redacted number]", value)
+    value = _CODE_VALUE.sub(r"\1[redacted code]", value)
+    return _URL_QUERY.sub(r"\1?[redacted query]", value)
 
 
 class RuleConfigurationError(ValueError):
@@ -46,7 +59,7 @@ def _normalise_with_offsets(value: str) -> tuple[str, list[tuple[int, int]]]:
     return "".join(chars), offsets
 
 
-def _sentence_excerpt(text: str, start: int, end: int, limit: int = 360) -> str:
+def _sentence_excerpt(text: str, start: int, end: int, limit: int = 240) -> str:
     boundaries = ".!?\n\r۔؟؛"
     left = max((text.rfind(mark, 0, start) for mark in boundaries), default=-1) + 1
     stops = [position for mark in boundaries if (position := text.find(mark, end)) >= 0]
@@ -59,6 +72,23 @@ def _sentence_excerpt(text: str, start: int, end: int, limit: int = 360) -> str:
     finish = min(len(excerpt), begin + limit)
     begin = max(0, finish - limit)
     return ("…" if begin else "") + excerpt[begin:finish] + ("…" if finish < len(excerpt) else "")
+
+
+def find_pattern_evidence(text: str, pattern: re.Pattern[str], limit: int = 2) -> list[dict[str, str]]:
+    """Find original source phrases and their containing sentences for a compiled pattern."""
+    text = text[:MAX_TEXT_CHARS]
+    normalized, offsets = _normalise_with_offsets(text)
+    found: list[dict[str, str]] = []
+    for match in pattern.finditer(normalized):
+        if match.start() >= len(offsets) or match.end() == 0:
+            continue
+        start, end = offsets[match.start()][0], offsets[match.end() - 1][1]
+        matched_text = _redact_excerpt(text[start:end].strip())
+        sentence = _redact_excerpt(_sentence_excerpt(text, start, end))
+        found.append({"matched_text": matched_text, "evidence": sentence or matched_text})
+        if len(found) >= limit:
+            break
+    return found
 
 
 @lru_cache(maxsize=8)
@@ -114,23 +144,15 @@ def analyze_rules(text: str | None, *, path: str | Path | None = None) -> dict[s
         raise TypeError("Module 5 input must be text or None.")
     original = text
     text = text[:MAX_TEXT_CHARS]
-    normalized, offsets = _normalise_with_offsets(text)
     hits: list[dict[str, Any]] = []
     for rule in load_rules(path):
         if not rule["enabled"]:
             continue
-        match = rule["regex"].search(normalized)
-        if not match:
+        matched = find_pattern_evidence(text, rule["regex"], limit=1)
+        if not matched:
             continue
-        if match.start() >= len(offsets) or match.end() == 0:
-            continue
-        source_start = offsets[match.start()][0]
-        source_end = offsets[match.end() - 1][1]
-        matched_text = text[source_start:source_end].strip()
-        excerpt = _sentence_excerpt(text, source_start, source_end)
         hits.append({"rule_id": rule["id"], "category": rule["category"],
-                     "severity": rule["severity"], "matched_text": matched_text,
-                     "evidence": excerpt or matched_text})
+                     "severity": rule["severity"], **matched[0]})
     return {"rule_hits": hits,
             "categories": sorted({hit["category"] for hit in hits}),
             "truncated": len(original) > MAX_TEXT_CHARS,
