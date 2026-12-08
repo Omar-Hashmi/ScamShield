@@ -77,3 +77,7 @@ The AI service exposes an internal structured OCR endpoint at `POST /v1/ocr` (mu
 Install Python packages from `ai-service/requirements.txt` and install the Tesseract system executable separately. On Windows, use the UB Mannheim installer and include English and Urdu trained data. Verify with `tesseract --list-langs`; `eng` must be listed and Urdu OCR requires `urd`. Debian/Ubuntu: `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-urd`. Configure `TESSERACT_CMD` if the binary is not on `PATH`. `OCR_DEFAULT_LANGUAGES=auto`, `OCR_TIME_BUDGET_S=24`, and `OCR_MAX_CONCURRENCY=2` are supported settings.
 
 `auto` uses English and tries combined Urdu/English if `urd` is installed. Urdu paths are implemented, but real Urdu accuracy is not claimed without Urdu trained data and representative ground-truth screenshots. See [Module 4 details](MODULE4.md) for setup, API, tests, and known limits.
+
+## Module 5: configurable rule evidence
+
+The rule layer records matched rule IDs, categories, severity, and evidence in `signals.module_5` for text and screenshot assessments. It complements the existing contextual detector without letting isolated keywords decide the verdict. See [Module 5 details](MODULE5.md) for configuration, result format, and execution instructions.

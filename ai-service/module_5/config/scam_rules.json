@@ -1,0 +1,14 @@
+[
+  {"id":"financial-upfront-fee","category":"financial","severity":"high","enabled":true,"pattern":"\\b(?:processing|registration|delivery|release|customs)\\s+fee\\b|\\bpay\\s+(?:an?\\s+)?(?:upfront|advance|processing|registration)\\s+fee\\b"},
+  {"id":"financial-transfer-request","category":"financial","severity":"medium","enabled":true,"pattern":"\\b(?:transfer|send|wire)\\s+(?:the\\s+)?(?:money|funds|payment|fee)\\b"},
+  {"id":"financial-guaranteed-returns","category":"investment","severity":"high","enabled":true,"pattern":"\\b(?:guaranteed\\s+(?:returns?|profits?)|risk[- ]free\\s+investment|double\\s+your\\s+money|zero\\s+investment\\s+risk)\\b"},
+  {"id":"credential-otp-request","category":"credential_theft","severity":"high","enabled":true,"pattern":"\\b(?:send|share|provide|reply\\s+with|tell\\s+(?:me|us))\\b.{0,45}\\b(?:otp|one[- ]time\\s+(?:password|code)|verification\\s+code|sms\\s+code)\\b|\\b(?:otp|one[- ]time\\s+(?:password|code)|verification\\s+code)\\b.{0,45}\\b(?:send|share|provide|reply)\\b|او\\s*ٹی\\s*پی.{0,30}(?:بھیجیں|بتائیں|شیئر)"},
+  {"id":"credential-password-request","category":"credential_theft","severity":"high","enabled":true,"pattern":"\\b(?:send|share|provide|enter|reply\\s+with)\\b.{0,40}\\b(?:your\\s+)?(?:password|passcode|pin|recovery\\s+code)\\b"},
+  {"id":"account-threat","category":"social_engineering","severity":"medium","enabled":true,"pattern":"\\b(?:account|card)\\s+(?:will\\s+be\\s+)?(?:suspended|blocked|closed)\\b|\\b(?:final\\s+warning|legal\\s+action|act\\s+immediately|urgent\\s+response\\s+required)\\b|(?:اکاؤنٹ|account).{0,20}(?:بند|معطل)"},
+  {"id":"prize-lure","category":"prize","severity":"medium","enabled":true,"pattern":"\\b(?:you\\s+(?:have\\s+)?won|lucky\\s+winner|claim\\s+(?:your\\s+)?(?:prize|reward)|lottery\\s+winner|free\\s+reward)\\b|انعام.{0,20}(?:جیت|حاصل)"},
+  {"id":"prize-payment-combination","category":"prize","severity":"high","enabled":true,"pattern":"\\b(?:claim|receive|unlock)\\b.{0,50}\\b(?:prize|reward)\\b.{0,60}\\b(?:fee|pay|transfer)\\b"},
+  {"id":"employment-fee","category":"employment","severity":"high","enabled":true,"pattern":"\\b(?:job|employment|hiring|recruitment)\\b.{0,80}\\b(?:registration|processing|training)\\s+fee\\b|\\bpay\\b.{0,40}\\bregistration\\s+fee\\b.{0,40}\\bjob\\b"},
+  {"id":"suspicious-short-url","category":"links","severity":"low","enabled":true,"pattern":"\\b(?:https?://)?(?:bit\\.ly|tinyurl\\.com|t\\.co|is\\.gd|ow\\.ly|cutt\\.ly)/[\\w-]+"},
+  {"id":"delivery-payment-pressure","category":"delivery","severity":"medium","enabled":true,"pattern":"\\b(?:package|parcel)\\b.{0,40}\\b(?:on\\s+hold|delivery)\\b.{0,50}\\b(?:pay|fee)\\b"},
+  {"id":"urgency-account-verification","category":"phishing","severity":"high","enabled":true,"pattern":"\\b(?:verify|restore|confirm)\\s+(?:your\\s+)?account\\b.{0,60}\\b(?:immediately|now|suspended|blocked)\\b|\\bclick\\s+(?:the\\s+)?link\\b.{0,40}\\b(?:restore|verify)\\b"}
+]

@@ -7,6 +7,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlparse
 
 from app.preprocessing import PREPROCESS_VERSION, preprocess_text
+from module_5 import analyze_rules
 from spam_classifier import classify_message
 
 BRANDS = {
@@ -186,9 +187,14 @@ def analyze_url(url: str, metadata: dict | None = None) -> dict:
                             "hostname": host})
 
 
-def analyze_text(text: str, *, channel: str = "message", confidence_cap: float = 0.82,
+def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: float = 0.82,
                  extra_evidence: int = 0, extra_reasons: list[str] | None = None,
                  model_allowed: bool = True) -> dict:
+    if text is None:
+        text = ""
+    if not isinstance(text, str):
+        raise TypeError("text must be a string")
+    module_5_evidence = analyze_rules(text)
     source = "ocr" if channel == "screenshot" else "text"
     prepared = preprocess_text(text, source=source, redact_sensitive=False, max_chars=20_000)
     clean = prepared["clean_text"] or text
@@ -201,7 +207,8 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     if len(tokens) < 3 and not sensitive_request and not any(PATTERNS[k].search(clean) for k in
                                    ("credential_request", "payment_request", "prize_lure", "threat_or_urgency")):
         return _result(None, ["There is too little message context to assess scam risk. Include the full message and sender details."],
-                       language=language, signals={"method": "text", "channel": channel, "preprocessing": PREPROCESS_VERSION})
+                       language=language, signals={"method": "text", "channel": channel, "preprocessing": PREPROCESS_VERSION,
+                                                   "module_5": module_5_evidence})
 
     reasons: list[str] = []
     # Run detectors against submitted text as well as normalized text: normalization can
@@ -309,6 +316,7 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
         "model_probability": model.get("spam_probability"),
         "preprocessing_version": PREPROCESS_VERSION,
         "url_checks": [r["signals"] for r in url_results],
+        "module_5": module_5_evidence,
     }
     return _result(probability, reasons, evidence=evidence, language=language,
                    confidence_cap=confidence_cap, signals=signals)
