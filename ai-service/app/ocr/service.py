@@ -103,6 +103,13 @@ class OcrService:
         quality = assess(stats, best_words, conf, scale, languages_used, urdu_missing, script)
 
         warnings: List[str] = []
+        if conf < 0.30 and quality["level"] == "poor":
+            # Tesseract can assign enough weak glyphs to random texture to make a
+            # long transcript. Keep raw OCR for inspection, but never feed that
+            # junk into Module 3 or scam scoring.
+            cleaned.text = ""
+            n_words = n_lines = 0
+            warnings.append("The image was too noisy for reliable text extraction; the cleaned OCR text was omitted.")
         if urdu_missing and script in ("arabic", "mixed"):
             warnings.append("Urdu text was detected but Urdu OCR data (urd) is not installed; Urdu words may be unreadable.")
         if any(a.error for a in attempts):

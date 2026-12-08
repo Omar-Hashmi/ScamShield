@@ -90,6 +90,32 @@ class DetectorScenarios(unittest.TestCase):
         self.assertEqual(unclear["verdict"], "unknown")
         self.assertIsNone(unclear["risk_score"])
 
+    def test_screenshot_job_pitch_and_whatsapp_code_are_scored_from_context(self):
+        job_offer = (
+            "Good morning. My name is Alicia Freeman from Landy Resource Group. You have been shortlisted "
+            "for a job briefing with our company. The role pays $75/hour and allows you to work from home "
+            "and choose your own hours. Are you interested?"
+        )
+        whatsapp_code = (
+            "Your WhatsApp code: 591-059. You can also tap on this link to verify your phone: "
+            "v.whatsapp.com/591059. Don't share this code with others."
+        )
+        job = analyze_screenshot_text(job_offer, 0.95)
+        code = analyze_screenshot_text(whatsapp_code, 0.95)
+
+        self.assertEqual(job["verdict"], "suspicious")
+        self.assertTrue(job["signals"]["features"]["high_pay_remote_job"])
+        self.assertGreater(job["risk_score"], code["risk_score"])
+        # A code notice that explicitly says not to share the code is not itself a scam request.
+        self.assertEqual(code["verdict"], "safe")
+        self.assertFalse(code["signals"]["features"]["sensitive_data_request"])
+
+    def test_whatsapp_code_followed_by_a_request_to_share_is_high_risk(self):
+        text = "Your WhatsApp code is 591059. Please send me the code so I can verify your account."
+        result = analyze_screenshot_text(text, 0.95)
+        self.assertEqual(result["verdict"], "scam")
+        self.assertIn("otp", result["signals"]["detected_categories"])
+
     def test_short_or_ambiguous_text_is_inconclusive(self):
         result = analyze_text("Hi")
         self.assertEqual(result["verdict"], "unknown")

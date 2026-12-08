@@ -22,7 +22,7 @@ SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "is.gd", "ow.ly", "rb.gy", "cutt.
 SUSPICIOUS_TLDS = {"zip", "mov", "click", "top", "work", "support", "country", "gq", "tk", "ml", "cf"}
 
 PATTERNS = {
-    "sensitive_data_request": re.compile(r"\b(?:send|share|reply with|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal|what is your|please provide)\b.{0,70}\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b|\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b.{0,70}\b(?:send|share|reply|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal)\b|(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ).{0,50}(?:بھیجیں|بتائیں|شیئر|درج کریں|فراہم)|(?:بھیجیں|بتائیں|شیئر کریں|درج کریں|فراہم کریں).{0,50}(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ)|\b(?:apna (?:naam|address|number|cnic|password)|date of birth)\b.{0,40}\b(?:bhejein|batayein|share karein|send karein)\b", re.I),
+    "sensitive_data_request": re.compile(r"\b(?:send|share|reply with|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal|what is your|please provide)\b.{0,70}\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:whatsapp|message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b|\b(?:personal (?:information|details)|full name|date of birth|dob|social security|ssn|national id|id number|passport|cnic|phone number|mobile number|home address|email address|bank (?:account|details|number)|account number|card number|credit card|debit card|cvv|routing number|iban|otp|one[- ]time (?:password|code)|(?:whatsapp|message|verification|confirmation|security|sms) code|code we sent|code sent to you|pin|password|passcode|recovery code)\b.{0,70}\b(?:send|share|reply|provide|enter|submit|confirm|verify|update|tell (?:me|us)|give (?:me|us)|read (?:me|us|out)|reveal)\b|(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ).{0,50}(?:بھیجیں|بتائیں|شیئر|درج کریں|فراہم)|(?:بھیجیں|بتائیں|شیئر کریں|درج کریں|فراہم کریں).{0,50}(?:شناختی کارڈ|پاسپورٹ|موبائل نمبر|فون نمبر|گھر کا پتہ|ای میل|بینک تفصیلات|اکاؤنٹ نمبر|کارڈ نمبر|تاریخ پیدائش|او\s*ٹی\s*پی|پاس ورڈ)|\b(?:apna (?:naam|address|number|cnic|password)|date of birth)\b.{0,40}\b(?:bhejein|batayein|share karein|send karein)\b", re.I),
     "credential_request": re.compile(r"\b(send|share|reply with|provide|enter|confirm|verify|update|reset|tell (?:me|us)|read out)\b.{0,50}\b(otp|one[- ]time (?:password|code)|message code|verification code|confirmation code|sms code|pin|password|passcode|cvv|security code|login details|account details|cnic|national id)\b|\b(otp|one[- ]time (?:password|code)|message code|verification code|confirmation code|sms code|pin|password|passcode|cvv|security code)\b.{0,50}\b(send|share|reply|provide|enter|confirm|verify|update|tell (?:me|us)|read out)\b|(?:او\s*ٹی\s*پی|پن|پاس ورڈ|شناختی کارڈ).{0,45}(?:بھیجیں|بتائیں|شیئر|درج کریں|فراہم)|(?:بھیجیں|بتائیں|شیئر کریں|درج کریں|فراہم کریں).{0,45}(?:او\s*ٹی\s*پی|پن|پاس ورڈ|شناختی کارڈ)|\b(?:bhejein|bhejain|batayein|share karein|send karein)\b.{0,45}\b(?:otp|pin|password|cnic)\b|\b(?:otp|pin|password|cnic)\b.{0,45}\b(?:bhejein|bhejain|batayein|share karein|send karein)\b", re.I),
     "payment_request": re.compile(r"\b(pay|transfer|wire|deposit|send)\b.{0,45}\b(fee|tax|customs|delivery|fine|deposit|gift card|crypto|bitcoin|wallet|account)\b|\b(gift card|crypto|bitcoin|wallet address)\b|(?:رقم|فیس|ٹیکس|انعام).{0,35}(?:بھیجیں|ادا کریں|جمع|منتقل)|\b(?:fee|tax|raqm|paise)\b.{0,30}\b(?:bhejein|jama karein|ada karein)\b", re.I),
     "employment_fee_request": re.compile(r"\b(?:job|employment|hired|hiring|recruit(?:ment|ing)?|work[- ]from[- ]home|remote work)\b.{0,100}\b(?:registration|processing|training|application|placement|security|equipment|onboarding)?\s*(?:fee|deposit)\b|\b(?:pay|send|transfer|deposit)\b.{0,45}\b(?:registration|recruitment|training|application|placement|security|equipment|onboarding)\s+(?:fee|deposit)\b.{0,70}\b(?:job|employment|hired|hiring|work|recruit)\b", re.I),
@@ -35,7 +35,7 @@ PATTERNS = {
 
 
 SENSITIVE_TERMS = {
-    "otp": r"\b(?:otp|one[ -]?time (?:password|passcode|code)|verification code|security code|sms code|message code|login code)\b|او\s*ٹی\s*پی|ون ٹائم پاس ?ورڈ|تصدیقی کوڈ|سیکیورٹی کوڈ",
+    "otp": r"\b(?:otp|one[ -]?time (?:password|passcode|code)|verification code|security code|sms code|message code|login code|whatsapp code)\b|او\s*ٹی\s*پی|ون ٹائم پاس ?ورڈ|تصدیقی کوڈ|سیکیورٹی کوڈ",
     "atm_pin": r"\b(?:atm\s*pin|pin(?: number| code)?)\b|اے\s*ٹی\s*ایم پن|اے ٹی ایم کا پن|پن کوڈ",
     "cvv": r"\b(?:cvv|cvc|card security code)\b|سی وی وی|کارڈ کا سیکیورٹی کوڈ",
     "password": r"\b(?:password|passcode|passphrase|login credentials|login details)\b|پاس ?ورڈ|خفیہ لفظ",
@@ -58,6 +58,29 @@ ANTI_SCAM = re.compile(
     r"\b(?:scam warning|fraud warning|phishing warning|this (?:is|looks like) a scam|how to (?:spot|avoid|report)|report (?:this|the message)|never share|do not (?:share|send|click|reply|pay)|don't (?:share|send|click|reply|pay)|dont (?:share|send|click|reply|pay)|fraud awareness|scam awareness)\b"
     r"|فراڈ سے بچیں|دھوکے سے بچیں|خبردار|مت\s+بھیجیں|ہرگز\s+نہ|شیئر\s+نہ\s+کریں|نہ\s+بتائیں|نہ\s+دیں|نہ\s+کھولیں"
     r"|\b(?:scam|fraud)\s+ki\s+nishani\b|\bfraud\s+se\s+bachne\b|\b(?:share|send|click|reply)\s+na\s+karein\b", re.I)
+
+JOB_CONTEXT = re.compile(r"\b(?:job|role|position|employment|hiring|recruit(?:ment|ing)?)\b", re.I)
+REMOTE_WORK = re.compile(r"\b(?:work\s+from\s+home|remote(?:ly)?|from\s+anywhere|choose\s+your\s+own\s+hours|flexible\s+hours)\b", re.I)
+HOURLY_PAY = re.compile(
+    r"(?:[$£€]\s*(\d{2,4}(?:,\d{3})?(?:\.\d{1,2})?)\s*(?:/|per\s+)\s*hour|"
+    r"\b(\d{2,4}(?:,\d{3})?(?:\.\d{1,2})?)\s*(?:usd|gbp|eur)\s*(?:/|per\s+)\s*hour\b)", re.I)
+CODE_SHARING_REQUEST = re.compile(
+    r"\b(?:send|share|forward|reply with|tell (?:me|us)|read(?:\s+out)?|text)\b.{0,35}"
+    r"\b(?:your\s+|the\s+|this\s+)?(?:whatsapp\s+|verification\s+|security\s+|login\s+|sms\s+|message\s+)?code\b|"
+    r"\b(?:whatsapp|verification|security|login|sms|message) code\b.{0,35}"
+    r"\b(?:send|share|forward|reply|tell|read)\b", re.I)
+
+
+def _high_pay_remote_job(text: str) -> bool:
+    """Flag a narrow job-scam pattern as suspicious, without treating it as proof of fraud."""
+    if not (JOB_CONTEXT.search(text) and REMOTE_WORK.search(text)):
+        return False
+    match = HOURLY_PAY.search(text)
+    amount = next((value for value in match.groups() if value), None) if match else None
+    try:
+        return amount is not None and float(amount.replace(",", "")) >= 50
+    except ValueError:
+        return False
 
 
 def _sensitive_request(text: str) -> tuple[bool, list[str]]:
@@ -172,6 +195,9 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     language = prepared["language"]["code"]
     tokens = prepared["tokens"]
     sensitive_request, sensitive_categories = _sensitive_request(f"{clean} {text}")
+    if CODE_SHARING_REQUEST.search(f"{clean} {text}"):
+        sensitive_request = True
+        sensitive_categories = sorted(set(sensitive_categories) | {"otp"})
     if len(tokens) < 3 and not sensitive_request and not any(PATTERNS[k].search(clean) for k in
                                    ("credential_request", "payment_request", "prize_lure", "threat_or_urgency")):
         return _result(None, ["There is too little message context to assess scam risk. Include the full message and sender details."],
@@ -181,6 +207,7 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     # Run detectors against submitted text as well as normalized text: normalization can
     # deliberately protect sensitive entities or rewrite spellings before classification.
     features = {name: bool(pattern.search(clean) or pattern.search(text)) for name, pattern in PATTERNS.items()}
+    features["high_pay_remote_job"] = _high_pay_remote_job(f"{clean} {text}")
     features["sensitive_data_request"] = sensitive_request
     features["credential_request"] = sensitive_request and bool(set(sensitive_categories) & {"otp", "atm_pin", "cvv", "password"})
     features["anti_scam_context"] = bool(ANTI_SCAM.search(clean) or ANTI_SCAM.search(text))
@@ -193,6 +220,7 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
     weights = {
         "sensitive_data_request": 4.2,
         "credential_request": 2.15, "payment_request": 1.15, "employment_fee_request": 2.7,
+        "high_pay_remote_job": 1.65,
         "authority_impersonation": 0.45, "threat_or_urgency": 0.7,
         "prize_lure": 0.8, "secrecy_or_bypass": 1.2,
     }
@@ -206,6 +234,7 @@ def analyze_text(text: str, *, channel: str = "message", confidence_cap: float =
         "credential_request": "It asks the recipient to provide a password, one-time code, payment code, or identity detail.",
         "payment_request": "It asks for money or a transfer using a tactic commonly found in payment scams.",
         "employment_fee_request": "It asks for an upfront fee or deposit to get a job; legitimate employers generally do not charge applicants to secure employment.",
+        "high_pay_remote_job": "It combines a remote-work job approach with unusually high hourly pay; verify the employer and role through independently found contact details.",
         "authority_impersonation": "It invokes a bank, government body, or support team; verify the sender independently.",
         "threat_or_urgency": "It uses a deadline or threat to pressure a quick decision.",
         "prize_lure": "It promises a prize or reward that may be used to prompt payment or disclosure.",
