@@ -60,6 +60,11 @@ ANTI_SCAM = re.compile(
     r"|فراڈ سے بچیں|دھوکے سے بچیں|خبردار|مت\s+بھیجیں|ہرگز\s+نہ|شیئر\s+نہ\s+کریں|نہ\s+بتائیں|نہ\s+دیں|نہ\s+کھولیں"
     r"|\b(?:scam|fraud)\s+ki\s+nishani\b|\bfraud\s+se\s+bachne\b|\b(?:share|send|click|reply)\s+na\s+karein\b", re.I)
 
+EXPLICIT_ANTI_SCAM = re.compile(
+    r"\b(?:scam warning|fraud warning|phishing warning|this (?:is|looks like) a scam|"
+    r"how to (?:spot|avoid|report)|report (?:this|the message)|fraud awareness|scam awareness|"
+    r"fraud se bachne|scam ki nishani)\b|فراڈ سے بچیں|دھوکے سے بچیں", re.I)
+
 JOB_CONTEXT = re.compile(r"\b(?:job|role|position|employment|hiring|recruit(?:ment|ing)?)\b", re.I)
 REMOTE_WORK = re.compile(r"\b(?:work\s+from\s+home|remote(?:ly)?|from\s+anywhere|choose\s+your\s+own\s+hours|flexible\s+hours)\b", re.I)
 HOURLY_PAY = re.compile(
@@ -97,11 +102,24 @@ def _sensitive_request(text: str) -> tuple[bool, list[str]]:
             if any(
                 abs(action.start() - term.start()) <= 100
                 and not re.search(r"[.!?\n]", text[min(action.end(), term.end()):max(action.start(), term.start())])
+                and not _negated_disclosure(text, action, term)
                 for action in actions
             ):
                 found.append(category)
                 break
     return bool(found), sorted(set(found))
+
+
+def _negated_disclosure(text: str, action: re.Match, term: re.Match) -> bool:
+    """Avoid treating a direct warning such as 'never share your OTP' as a request."""
+    prefix = text[max(0, action.start() - 28):action.start()]
+    between = text[min(action.end(), term.end()):max(action.start(), term.start())]
+    suffix = text[action.end():min(len(text), action.end() + 28)]
+    if re.search(r"(?i)(?:\b(?:do\s+not|don't|dont|never|na|mat)\s*)$|(?:نہ|مت)\s*$", prefix):
+        return True
+    if re.search(r"(?i)\b(?:not|never|na|mat)\b|نہ|مت", between):
+        return True
+    return bool(re.search(r"(?i)\b(?:na\s+(?:karein|karen|karain)|mat\s+(?:karein|karen|karain))\b", suffix))
 
 
 def _trigger_evidence(text: str, clean: str, features: dict, scored_features: set[str],
@@ -298,10 +316,17 @@ def analyze_text(text: str | None, *, channel: str = "message", confidence_cap: 
     features["credential_request"] = sensitive_request and bool(set(sensitive_categories) & {"otp", "atm_pin", "cvv", "password"})
     features["anti_scam_context"] = bool(ANTI_SCAM.search(clean) or ANTI_SCAM.search(text))
     if features["anti_scam_context"]:
-        # Educational or protective text often quotes scam phrases; suppress these indicators.
-        for name in ("sensitive_data_request", "credential_request", "payment_request", "threat_or_urgency", "prize_lure"):
-            features[name] = False
-        reasons.append("The text appears to warn about scams or advise against sharing/clicking, so quoted scam language was discounted.")
+        explicit_warning = bool(EXPLICIT_ANTI_SCAM.search(clean) or EXPLICIT_ANTI_SCAM.search(text))
+        if explicit_warning or not sensitive_request:
+            # Discount quoted scam wording in explicit awareness content and standalone
+            # protective messages. A generic link warning cannot cancel a direct request
+            # for identity or account information elsewhere in the same message.
+            for name in ("sensitive_data_request", "credential_request", "payment_request", "threat_or_urgency", "prize_lure"):
+                features[name] = False
+            reasons.append("The text appears to warn about scams or advise against sharing/clicking, so quoted scam language was discounted.")
+        else:
+            # The warning is unrelated to the unnegated request for sensitive information.
+            features["anti_scam_context"] = False
 
     weights = {
         "sensitive_data_request": 4.2,
