@@ -19,9 +19,46 @@ class RuleConfigurationError(ValueError):
     """Raised when a rule file is malformed or unsafe to use."""
 
 
-def _normalise(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).casefold()
-    return re.sub(r"\s+", " ", value)
+def _normalise_with_offsets(value: str) -> tuple[str, list[tuple[int, int]]]:
+    """Normalize for matching while retaining each normalized character's source span."""
+    units: list[tuple[str, int, int]] = []
+    for index, char in enumerate(value):
+        if unicodedata.combining(char) and units:
+            previous, start, _ = units[-1]
+            units[-1] = (previous + char, start, index + 1)
+        else:
+            units.append((char, index, index + 1))
+
+    chars: list[str] = []
+    offsets: list[tuple[int, int]] = []
+    for unit, start, end in units:
+        folded = unicodedata.normalize("NFKC", unit).casefold()
+        for char in folded:
+            if char.isspace():
+                if chars and chars[-1] == " ":
+                    offsets[-1] = (offsets[-1][0], end)
+                else:
+                    chars.append(" ")
+                    offsets.append((start, end))
+            else:
+                chars.append(char)
+                offsets.append((start, end))
+    return "".join(chars), offsets
+
+
+def _sentence_excerpt(text: str, start: int, end: int, limit: int = 360) -> str:
+    boundaries = ".!?\n\r۔؟؛"
+    left = max((text.rfind(mark, 0, start) for mark in boundaries), default=-1) + 1
+    stops = [position for mark in boundaries if (position := text.find(mark, end)) >= 0]
+    right = min(stops) + 1 if stops else len(text)
+    excerpt = text[left:right].strip()
+    if len(excerpt) <= limit:
+        return excerpt
+    local_start, local_end = start - left, end - left
+    begin = max(0, local_start - max(0, (limit - (local_end - local_start)) // 2))
+    finish = min(len(excerpt), begin + limit)
+    begin = max(0, finish - limit)
+    return ("…" if begin else "") + excerpt[begin:finish] + ("…" if finish < len(excerpt) else "")
 
 
 @lru_cache(maxsize=8)
@@ -77,18 +114,23 @@ def analyze_rules(text: str | None, *, path: str | Path | None = None) -> dict[s
         raise TypeError("Module 5 input must be text or None.")
     original = text
     text = text[:MAX_TEXT_CHARS]
+    normalized, offsets = _normalise_with_offsets(text)
     hits: list[dict[str, Any]] = []
     for rule in load_rules(path):
         if not rule["enabled"]:
             continue
-        match = rule["regex"].search(_normalise(text))
+        match = rule["regex"].search(normalized)
         if not match:
             continue
-        # Match text is retained as exact rule evidence; normalization is used only
-        # on a temporary copy and never changes the submitted/OCR text.
-        excerpt = match.group(0)
+        if match.start() >= len(offsets) or match.end() == 0:
+            continue
+        source_start = offsets[match.start()][0]
+        source_end = offsets[match.end() - 1][1]
+        matched_text = text[source_start:source_end].strip()
+        excerpt = _sentence_excerpt(text, source_start, source_end)
         hits.append({"rule_id": rule["id"], "category": rule["category"],
-                     "severity": rule["severity"], "evidence": excerpt or match.group(0)})
+                     "severity": rule["severity"], "matched_text": matched_text,
+                     "evidence": excerpt or matched_text})
     return {"rule_hits": hits,
             "categories": sorted({hit["category"] for hit in hits}),
             "truncated": len(original) > MAX_TEXT_CHARS,

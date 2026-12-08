@@ -17,60 +17,44 @@ const CATEGORY_LABELS = {
 };
 const SEVERITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High' };
 
-function ModuleFiveEvidence({ scan, signals }) {
-  const module5 = signals?.module_5;
-  if (!module5 && !['text', 'image'].includes(scan.inputType)) return null;
+function EvidencePanel({ result }) {
+  const module5 = result.signals?.module_5;
   const hits = Array.isArray(module5?.rule_hits) ? module5.rule_hits : [];
 
   return (
-    <section className="module-five" aria-labelledby="module-five-heading">
-      <div className="module-five-heading">
-        <div>
-          <p className="module-five-eyebrow">MODULE 5</p>
-          <h3 id="module-five-heading">Rule-based evidence</h3>
-        </div>
+    <section className="evidence-panel" aria-labelledby="evidence-heading">
+      <div className="evidence-panel-heading">
+        <h3 id="evidence-heading">Why we think so</h3>
         {module5 && <span className="module-five-count">{hits.length} {hits.length === 1 ? 'rule' : 'rules'} matched</span>}
       </div>
+      {result.reasons.length > 0
+        ? <ul className="reason-list">{result.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+        : <p className="module-five-empty">No additional explanation was provided.</p>}
 
-      {!module5 ? (
-        <p className="module-five-empty">Rule evidence was not included in this scan result.</p>
-      ) : hits.length === 0 ? (
-        <p className="module-five-empty">No configured Module 5 rules matched this content.</p>
+      <h4 className="evidence-subheading">Evidence</h4>
+      {hits.length > 0 ? (
+        <ul className="module-five-list">
+          {hits.map((hit, index) => (
+            <li className="module-five-hit" key={`${hit.rule_id || 'rule'}-${index}`}>
+              <div className="module-five-hit-top">
+                <strong>{CATEGORY_LABELS[hit.category] || hit.category?.replaceAll('_', ' ') || 'Matched pattern'}</strong>
+                {hit.severity && (
+                  <span className={`module-five-severity severity-${hit.severity}`}>
+                    {SEVERITY_LABELS[hit.severity] || hit.severity}
+                  </span>
+                )}
+              </div>
+              {hit.matched_text && <span className="evidence-trigger">Matched phrase: “{hit.matched_text}”</span>}
+              {(hit.evidence || hit.matched_text) && <blockquote>{hit.evidence || hit.matched_text}</blockquote>}
+            </li>
+          ))}
+        </ul>
       ) : (
-        <>
-          {Array.isArray(module5.categories) && module5.categories.length > 0 && (
-            <div className="module-five-categories" aria-label="Matched categories">
-              {module5.categories.map((category) => (
-                <span className="module-five-category" key={category}>
-                  {CATEGORY_LABELS[category] || category.replaceAll('_', ' ')}
-                </span>
-              ))}
-            </div>
-          )}
-          <ul className="module-five-list">
-            {hits.map((hit, index) => (
-              <li className="module-five-hit" key={`${hit.rule_id || 'rule'}-${index}`}>
-                <div className="module-five-hit-top">
-                  <strong>{(hit.rule_id || 'matched-rule').replaceAll('-', ' ')}</strong>
-                  {hit.severity && (
-                    <span className={`module-five-severity severity-${hit.severity}`}>
-                      {SEVERITY_LABELS[hit.severity] || hit.severity}
-                    </span>
-                  )}
-                </div>
-                <span className="module-five-hit-category">
-                  {CATEGORY_LABELS[hit.category] || hit.category?.replaceAll('_', ' ') || 'Other'}
-                </span>
-                {hit.evidence && <blockquote>{hit.evidence}</blockquote>}
-              </li>
-            ))}
-          </ul>
-        </>
+        <p className="module-five-empty">
+          {module5 ? 'No configured Module 5 evidence patterns matched this content.' : 'No Module 5 rule evidence was attached to this result.'}
+        </p>
       )}
-
-      <p className="module-five-caveat">
-        These are matched text patterns to help explain the assessment. A rule match by itself does not prove fraud or change the risk score.
-      </p>
+      <p className="module-five-caveat">Matched phrases explain the rule signals; they do not prove fraud by themselves.</p>
     </section>
   );
 }
@@ -99,27 +83,23 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
         </div>
       </div>
 
-      {result.riskScore !== null && (
-        <div className="risk">
-          <div className="risk-head"><span>Estimated scam risk</span><strong>{result.riskScore}<small>/100</small></strong></div>
-          <div className="risk-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.riskScore} aria-label="Risk score">
-            <span className={`risk-fill tone-${v.tone}`} style={{ width: `${result.riskScore}%` }} />
+      <div className="result-analysis-grid">
+        <section className="risk analysis-panel" aria-label="Estimated risk">
+          <div className="risk-head">
+            <span>Estimated scam risk</span>
+            {result.riskScore !== null ? <strong>{result.riskScore}<small>/100</small></strong> : <strong>—</strong>}
           </div>
-        </div>
-      )}
-
-      {result.confidence !== null && result.confidence !== undefined && (
-        <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
-      )}
-
-      {result.reasons.length > 0 && (
-        <div className="reasons">
-          <h3>Why we think so</h3>
-          <ul>{result.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
-        </div>
-      )}
-
-      <ModuleFiveEvidence scan={scan} signals={result.signals} />
+          {result.riskScore !== null ? (
+            <div className="risk-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.riskScore} aria-label="Risk score">
+              <span className={`risk-fill tone-${v.tone}`} style={{ width: `${result.riskScore}%` }} />
+            </div>
+          ) : <p className="module-five-empty">Not enough information to estimate risk.</p>}
+          {result.confidence !== null && result.confidence !== undefined && (
+            <p className="analysis-confidence">Evidence confidence: {Math.round(result.confidence * 100)}%</p>
+          )}
+        </section>
+        <EvidencePanel result={result} />
+      </div>
 
       {result.signals?.dataset === 'uci_sms_spam_collection' && (
         <p className="dataset-note">
