@@ -15,6 +15,8 @@ React screenshot upload
 
 The full OCR report is also available to trusted internal consumers at `POST /v1/ocr` and engine status at `GET /v1/ocr/health`. These routes use the existing `AI_INTERNAL_KEY` dependency. The report includes original and cleaned OCR text when `include_text=true`, validation and quality warnings, languages used, attempts, and processing timings. Use `include_text=false` when only metrics are needed.
 
+The displayed 0–100 value is an evidence-based risk score, not a statistically calibrated probability. Screenshot scores use the OCR text, scam indicators, and link structure; OCR confidence is reported separately. The detector cannot establish who sent a message, whether the recipient requested a code, or whether a job offer is genuine without additional context or external reputation data. Low-evidence cases should be treated cautiously.
+
 ## Package layout
 
 - `ai-service/app/ocr/imaging.py`: byte-signature validation, safe decoding, EXIF orientation, transparency flattening, sizing, contrast and image variants.
