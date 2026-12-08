@@ -124,6 +124,8 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
     } catch { /* clipboard blocked - ignore */ }
   };
 
+  const goToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+
   return (
     <div className="result" aria-live="polite">
       <div className={`verdict verdict-${v.tone}`}>
@@ -132,6 +134,10 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
           <h2>{v.label}</h2>
           <p>{v.note}</p>
         </div>
+      </div>
+
+      <div className="result-quick-actions">
+        <button type="button" className="btn-outline result-reset" onClick={onReset}>Scan something else</button>
       </div>
 
       {result.riskScore !== null && (
@@ -173,7 +179,9 @@ export default function ResultCard({ scan, onReset, isAuthenticated }) {
         <p className="save-history-prompt">Want to keep future results? <Link to="/login">Sign in to save your scan history</Link>.</p>
       )}
       {isAuthenticated && <Link className="save-history-prompt" to="/history">View saved scan history</Link>}
-      <button type="button" className="btn-outline result-reset" onClick={onReset}>Scan something else</button>
+      <button type="button" className="go-top-btn" onClick={goToTop} aria-label="Go to top of the page">
+        <span aria-hidden="true">↑</span> Go to top
+      </button>
     </div>
   );
 }
